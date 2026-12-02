@@ -1,0 +1,1215 @@
+<!doctype html>
+<html lang="en">
+<head><meta name="robots" content="noindex">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kerf</title>
+<meta name="description" content="KERF: cut the slab, mind the mites. Mouse or touch.">
+<meta name="theme-color" content="#121110">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+  :root { color-scheme: dark; --ink: #121110; --bone: #ece4d6; --dust: #8c8377; --dim: #4c4640; --ore: #f07a2b; --line: #2b2724;
+    --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace; }
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--ink); color: var(--bone); font-family: var(--mono); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+  html.playing, html.playing body { overflow: hidden; overscroll-behavior: none; }
+  #home { min-height: 100%; display: grid; grid-template-rows: auto 1fr auto; gap: 18px; padding: max(18px, env(safe-area-inset-top)) 18px max(16px, env(safe-area-inset-bottom)); max-width: 1500px; margin: 0 auto; }
+  #home h1 { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .28em; text-transform: uppercase; color: var(--dust); }
+  .games { display: grid; grid-template-columns: minmax(0, 900px); justify-content: center; gap: 18px; min-height: 0; }
+  .game { all: unset; position: relative; display: grid; grid-template-rows: 1fr auto; cursor: pointer; border: 1px solid var(--line); background: #0e0d0c; min-height: min(76vh, 880px); overflow: hidden; }
+  .game .view { position: relative; min-height: 0; }
+  .game:focus-visible { outline: 2px solid var(--ore); outline-offset: 3px; }
+  .game canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .cap { padding: 14px 18px 16px; border-top: 1px solid var(--line); background: var(--ink); }
+  .cap h2 { margin: 0 0 6px; font-size: clamp(28px, 4vw, 44px); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; line-height: 1; }
+  .cap p { margin: 0; max-width: 46ch; color: var(--bone); opacity: .82; font-size: 13.5px; line-height: 1.5; }
+  .cap .best { display: block; margin-top: 8px; font-size: 12px; color: var(--ore); min-height: 1em; }
+  .game:hover .cap h2::after, .game:focus-visible .cap h2::after { content: " →"; color: var(--ore); }
+  footer { font-size: 11.5px; color: var(--dust); opacity: .7; }
+  #stage { position: fixed; inset: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: var(--ink); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  #cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+  .chrome { position: absolute; top: max(8px, env(safe-area-inset-top)); width: 44px; height: 44px; border: 0; background: none; color: var(--dust); font: 500 22px/1 var(--mono); cursor: pointer; display: grid; place-items: center; }
+  .chrome:hover { color: var(--bone); }
+  #back { left: max(6px, env(safe-area-inset-left)); }
+  #mute { right: max(6px, env(safe-area-inset-right)); }
+  #mute svg { width: 20px; height: 20px; }
+  #mute.off .wave { display: none; }
+  #mute:not(.off) .cross { display: none; }
+  #restart { display: none; }
+  #restart svg { width: 20px; height: 20px; }
+  .tch { display: none; }
+  /* touch screens (the script sets html.touch): nothing scrolls, zooms, selects or calls up a menu under a thumb */
+  html.touch, html.touch body { overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: pan-y; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  html.touch #stage, html.touch #stage * { touch-action: none; }
+  html.touch .tch { display: inline; }
+  html.touch .desk { display: none; }
+  html.touch .cap h2::after { content: " →"; color: var(--ore); }
+  html.touch footer { font-size: 12px; }
+  /* the menu fits a phone's frame exactly, upright or on its side, so there is nothing to scroll */
+  html.touch #home { height: 100%; min-height: 0; gap: 12px; padding-top: max(14px, env(safe-area-inset-top)); padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+  html.touch .games { grid-auto-rows: minmax(0, 1fr); }
+  html.touch .game { min-height: 0; height: auto; }
+  @media (max-height: 480px) { html.touch .cap { padding: 8px 14px 10px; } html.touch .cap h2 { font-size: 24px; margin-bottom: 4px; } html.touch .cap p { font-size: 12.5px; line-height: 1.4; } html.touch .cap .best { margin-top: 4px; } }
+  /* the keys' jobs (menu, restart, mute) as buttons a thumb can find: 46px, under the play field on an upright
+     phone, in the two lower corners on one held sideways */
+  html.touch .chrome { width: 46px; height: 46px; border: 1px solid var(--line); border-radius: 9px; background: rgba(18, 17, 16, .72); }
+  html.touch #restart { display: grid; }
+  .chrome.armed, .chrome.armed:hover { color: var(--ore); border-color: var(--ore); }
+  #stage[data-lay="tall"] .chrome { top: auto; bottom: max(3px, env(safe-area-inset-bottom)); }
+  #stage[data-lay="tall"] #restart { right: calc(max(6px, env(safe-area-inset-right)) + 52px); }
+  #stage[data-lay="wide"] .chrome { top: auto; bottom: max(6px, env(safe-area-inset-bottom)); }
+  #stage[data-lay="wide"] #restart { right: max(6px, env(safe-area-inset-right)); bottom: calc(max(6px, env(safe-area-inset-bottom)) + 54px); }
+  @media (max-width: 760px) { .games { grid-template-columns: 1fr; } .game { min-height: 0; height: calc(100svh - 120px); } .cap { padding: 10px 14px 12px; } .cap h2 { font-size: 24px; } .cap p { font-size: 12.5px; } }
+</style>
+
+<script>if(parent!==window)addEventListener("keydown",function(e){if(e.key==="Escape"){e.stopImmediatePropagation();e.preventDefault();parent.postMessage({workbench:"close"},"*")}},true)</script></head>
+<body>
+<main id="home">
+  <h1>Kerf</h1>
+  <section class="games">
+    <button class="game" type="button" data-game="kerf" aria-label="Play Kerf">
+      <div class="view"><canvas></canvas></div>
+      <div class="cap"><h2>Kerf</h2><p>Cut the slab down to a quarter. Don't let a mite touch the blade.</p><span class="best" data-best="kerf"></span></div>
+    </button>
+  </section>
+  <footer><span class="desk">Mouse or touch · Esc menu · R restart · M mute · </span><span class="tch">Tap to play · </span>scores stay in this browser</footer>
+</main>
+<div id="stage" hidden>
+  <canvas id="cv" aria-label="Game"></canvas>
+  <button id="back" class="chrome" type="button" aria-label="Menu">×</button>
+  <button id="restart" class="chrome" type="button" aria-label="Restart"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15.6 10.6a5.7 5.7 0 1 1-1.5-4.4"/><path d="M14.6 2.6v3.9h-3.9"/></svg></button>
+  <button id="mute" class="chrome" type="button" aria-label="Sound on"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 8h3l4-3v10l-4-3H3z" fill="currentColor" stroke="none"/><path class="wave" d="M13 7.5c1 1.4 1 3.6 0 5M15.5 5.5c2 2.6 2 6.4 0 9"/><path class="cross" d="M13 8l5 4m0-4l-5 4"/></svg></button>
+</div>
+
+<script>
+"use strict";
+// ============================================================ shared logic helpers (no DOM; also run under Node for the bot tests)
+const TAU = Math.PI * 2;
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const lerp = (a, b, t) => a + (b - a) * t;
+// seeded generator with copyable state, so a whole game can be cloned and played forward
+class Rng {
+  constructor(seed) { this.s = seed >>> 0; }
+  next() { let t = (this.s = (this.s + 0x6d2b79f5) >>> 0); t = Math.imul(t ^ (t >>> 15), 1 | t); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
+  range(a, b) { return a + (b - a) * this.next(); }
+  clone() { return new Rng(this.s); }
+}
+const KG = {
+  area(p) { let a = 0; for (let i = 0, n = p.length; i < n; i++) { const q = p[i], r = p[(i + 1) % n]; a += q[0] * r[1] - r[0] * q[1]; } return a / 2; },
+  centroid(p) {
+    let a = 0, cx = 0, cy = 0;
+    for (let i = 0, n = p.length; i < n; i++) { const q = p[i], r = p[(i + 1) % n], f = q[0] * r[1] - r[0] * q[1]; a += f; cx += (q[0] + r[0]) * f; cy += (q[1] + r[1]) * f; }
+    if (Math.abs(a) < 1e-9) { let x = 0, y = 0; for (const q of p) { x += q[0]; y += q[1]; } return [x / p.length, y / p.length]; }
+    return [cx / (3 * a), cy / (3 * a)];
+  },
+  inside(p, x, y) {
+    let c = false;
+    for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+      const a = p[i], b = p[j];
+      if ((a[1] > y) !== (b[1] > y) && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) c = !c;
+    }
+    return c;
+  },
+  orient(p) { return KG.area(p) < 0 ? p.slice().reverse() : p; },
+  segDist(px, py, ax, ay, bx, by) {
+    const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+    let t = l2 > 0 ? ((px - ax) * dx + (py - ay) * dy) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const x = ax + dx * t - px, y = ay + dy * t - py; return Math.sqrt(x * x + y * y);
+  },
+  perim(p) { const cum = [0]; let L = 0; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; L += Math.hypot(b[0] - a[0], b[1] - a[1]); cum.push(L); } return cum; },
+  nearest(p, cum, x, y) {
+    let bd = Infinity, bi = 0, bt = 0, bx = 0, by = 0;
+    for (let i = 0, n = p.length; i < n; i++) {
+      const a = p[i], b = p[(i + 1) % n], ex = b[0] - a[0], ey = b[1] - a[1], l2 = ex * ex + ey * ey;
+      let t = l2 > 0 ? ((x - a[0]) * ex + (y - a[1]) * ey) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const qx = a[0] + ex * t, qy = a[1] + ey * t, d = (qx - x) * (qx - x) + (qy - y) * (qy - y);
+      if (d < bd) { bd = d; bi = i; bt = t; bx = qx; by = qy; }
+    }
+    return { d: Math.sqrt(bd), x: bx, y: by, i: bi, s: cum[bi] + bt * (cum[bi + 1] - cum[bi]) };
+  },
+  // point, unit tangent and inward normal at arc length s (polygon must have positive area)
+  at(p, cum, s) {
+    const n = p.length, L = cum[n]; s = ((s % L) + L) % L;
+    let i = 0; while (i < n - 1 && cum[i + 1] <= s) i++;
+    const a = p[i], b = p[(i + 1) % n], len = cum[i + 1] - cum[i] || 1e-9, t = (s - cum[i]) / len;
+    const tx = (b[0] - a[0]) / len, ty = (b[1] - a[1]) / len;
+    return { x: a[0] + (b[0] - a[0]) * t, y: a[1] + (b[1] - a[1]) * t, tx, ty, nx: -ty, ny: tx, i, s };
+  },
+  // stretches of the line o + λd that lie inside the polygon, as [λ0, λ1] pairs
+  intervals(p, ox, oy, dx, dy) {
+    const hits = [];
+    for (let i = 0, n = p.length; i < n; i++) {
+      const a = p[i], b = p[(i + 1) % n], ex = b[0] - a[0], ey = b[1] - a[1], den = dx * ey - dy * ex;
+      if (Math.abs(den) < 1e-9) continue;
+      const wx = a[0] - ox, wy = a[1] - oy, mu = (wx * dy - wy * dx) / den;
+      if (mu < -1e-7 || mu > 1 + 1e-7) continue;
+      hits.push((wx * ey - wy * ex) / den);
+    }
+    hits.sort((u, v) => u - v);
+    const h = [];
+    for (const v of hits) if (!h.length || v - h[h.length - 1] > 1e-6) h.push(v);
+    const out = [];
+    for (let k = 0; k < h.length - 1; k++) {
+      const m = (h[k] + h[k + 1]) / 2;
+      if (!KG.inside(p, ox + dx * m, oy + dy * m)) continue;
+      if (out.length && Math.abs(out[out.length - 1][1] - h[k]) < 1e-6) out[out.length - 1][1] = h[k + 1];
+      else out.push([h[k], h[k + 1]]);
+    }
+    return out;
+  },
+  insertPt(p, P) {
+    let bd = Infinity, bi = 0;
+    for (let i = 0, n = p.length; i < n; i++) { const a = p[i], b = p[(i + 1) % n], d = KG.segDist(P[0], P[1], a[0], a[1], b[0], b[1]); if (d < bd) { bd = d; bi = i; } }
+    const n = p.length, a = p[bi], b = p[(bi + 1) % n];
+    if (Math.hypot(P[0] - a[0], P[1] - a[1]) < 0.75) return { p, idx: bi, existing: true };
+    if (Math.hypot(P[0] - b[0], P[1] - b[1]) < 0.75) return { p, idx: (bi + 1) % n, existing: true };
+    const out = p.slice(); out.splice(bi + 1, 0, [P[0], P[1]]);
+    return { p: out, idx: bi + 1, existing: false };
+  },
+  clean(p) {
+    const out = [];
+    for (const q of p) { const l = out[out.length - 1]; if (!l || Math.hypot(q[0] - l[0], q[1] - l[1]) > 0.05) out.push(q); }
+    while (out.length > 1 && Math.hypot(out[0][0] - out[out.length - 1][0], out[0][1] - out[out.length - 1][1]) < 0.05) out.pop();
+    return out;
+  },
+  // cut a polygon along the chord A-B (both on its boundary) into two polygons
+  split(p, A, B) {
+    const qa = KG.insertPt(p, A); let ia = qa.idx;
+    const qb = KG.insertPt(qa.p, B); const ib = qb.idx, r = qb.p;
+    if (!qb.existing && ia >= ib) ia++;
+    if (ia === ib) return null;
+    const n = r.length, P1 = [], P2 = [];
+    for (let k = ia; ; k = (k + 1) % n) { P1.push([r[k][0], r[k][1]]); if (k === ib) break; }
+    for (let k = ib; ; k = (k + 1) % n) { P2.push([r[k][0], r[k][1]]); if (k === ia) break; }
+    const a = KG.clean(P1), b = KG.clean(P2);
+    if (a.length < 3 || b.length < 3 || Math.abs(KG.area(a)) < 1 || Math.abs(KG.area(b)) < 1) return null;
+    return [KG.orient(a), KG.orient(b)];
+  },
+  bbox(p) { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const q of p) { x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); } return { x0, y0, x1, y1, w: x1 - x0, h: y1 - y0 }; },
+};
+
+// ============================================================ view helpers: storage, sound, particles, shake
+const REDUCED = (() => { try { return matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; } })();
+// A touch screen gets its own wording, layout and buttons; a mouse and keyboard keep theirs. A screen that has both
+// starts as a desktop and switches the first time a finger lands on it.
+const TOUCH = {
+  on: (() => { try { return matchMedia("(pointer: coarse)").matches || (matchMedia("(hover: none)").matches && navigator.maxTouchPoints > 0); } catch (e) { return false; } })(),
+  set() { this.on = true; try { document.documentElement.classList.add("touch"); } catch (e) { /* no document under Node */ } },
+};
+if (TOUCH.on) TOUCH.set();
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("fevers2." + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem("fevers2." + k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } },
+};
+const rnd = (a = 1, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
+const fmtInt = (n) => Math.round(n).toLocaleString("en-US");
+const COL = { ink: "#121110", board: "#1a1816", bone: "#ece4d6", dust: "#8c8377", dim: "#4c4640", peg: "#4d4740", ore: "#f07a2b", oreSoft: "#f6a56e", red: "#e2513a", white: "#fffaf2" };
+const Sfx = {
+  // quiet: the menu's attract screens run the real games, so nothing may sound until a game starts
+  ctx: null, master: null, muted: store.get("muted", false), quiet: true, last: {},
+  wake() {
+    const c = this.ctx; if (!c || c.state === "running" || c.state === "closed") return;
+    try { const p = c.resume(); if (p && p.catch) p.catch(() => {}); } catch (e) { /* not allowed yet */ }
+  },
+  // Called from a real tap, click or key press: a browser only lets sound start inside one. A page that starts its
+  // game by itself has a silent, sleeping context until then; anything asked for in that silence is dropped, not
+  // saved up to burst out at the first touch.
+  unlock() {
+    this.init(); const c = this.ctx; if (!c) return;
+    this.woke = Date.now();
+    if (!this.primed) { try { const s = c.createBufferSource(); s.buffer = c.createBuffer(1, 1, 22050); s.connect(c.destination); s.start(0); this.primed = true; } catch (e) { /* the next tap tries again */ } }
+  },
+  init() {
+    if (this.ctx) { this.wake(); return; }
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      this.ctx = new AC({ latencyHint: "interactive" });
+    } catch (e) { this.ctx = null; return; }
+    const c = this.ctx;
+    this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : 0.85;
+    const comp = c.createDynamicsCompressor();
+    comp.threshold.value = -16; comp.knee.value = 10; comp.ratio.value = 5; comp.attack.value = 0.003; comp.release.value = 0.18;
+    this.master.connect(comp); comp.connect(c.destination);
+    this.verb = c.createConvolver(); this.verb.buffer = this.impulse(1.6, 2.8);
+    const vg = c.createGain(); vg.gain.value = 0.5; this.verb.connect(vg); vg.connect(this.master);
+    this.noiseBuf = this.makeNoiseBuf();
+  },
+  impulse(sec, decay) {
+    const c = this.ctx, len = Math.floor(c.sampleRate * sec), b = c.createBuffer(2, len, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay) * (i < 90 ? i / 90 : 1); }
+    return b;
+  },
+  makeNoiseBuf() {
+    const c = this.ctx, len = c.sampleRate * 2, b = c.createBuffer(1, len, c.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    return b;
+  },
+  ok(key, gap) { // rate limit per key
+    if (!this.ctx || this.muted || this.quiet) return false;
+    // asleep (see unlock): only the few sounds asked for right after a touch are let through, to play as it wakes
+    if (this.ctx.state === "running") this.queued = 0;
+    else if (!(this.woke && Date.now() - this.woke < 700) || (this.queued = (this.queued || 0) + 1) > 6) return false;
+    const now = this.ctx.currentTime;
+    if (key && gap && this.last[key] && now - this.last[key] < gap) return false;
+    if (key) this.last[key] = now;
+    return true;
+  },
+  out(node, wet) {
+    node.connect(this.master);
+    if (wet > 0) { const s = this.ctx.createGain(); s.gain.value = wet; node.connect(s); s.connect(this.verb); }
+  },
+  vary(v, p) { return v * (1 + (Math.random() * 2 - 1) * p); },
+  tone(o) {
+    const { f = 440, type = "sine", dur = 0.2, gain = 0.2, attack = 0.004, slide = 0, wet = 0.2, when = 0, key = null, gap = 0, lp = 0, vary = 0.04 } = o;
+    if (!this.ok(key, gap)) return;
+    const c = this.ctx, t = c.currentTime + when;
+    const osc = c.createOscillator(), g = c.createGain();
+    osc.type = type; const f0 = this.vary(f, vary); osc.frequency.setValueAtTime(f0, t);
+    if (slide) osc.frequency.exponentialRampToValueAtTime(Math.max(20, f0 * slide), t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, this.vary(gain, 0.15)), t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    let last = osc;
+    if (lp) { const fl = c.createBiquadFilter(); fl.type = "lowpass"; fl.frequency.value = lp; osc.connect(fl); last = fl; }
+    last.connect(g); this.out(g, wet);
+    osc.start(t); osc.stop(t + dur + 0.05);
+  },
+  noise(o) {
+    const { dur = 0.1, gain = 0.2, f = 1200, q = 0.8, type = "bandpass", attack = 0.002, wet = 0.15, when = 0, slide = 0, key = null, gap = 0 } = o;
+    if (!this.ok(key, gap)) return;
+    const c = this.ctx, t = c.currentTime + when;
+    const s = c.createBufferSource(); s.buffer = this.noiseBuf; s.playbackRate.value = this.vary(1, 0.1);
+    const fl = c.createBiquadFilter(); fl.type = type; const f0 = this.vary(f, 0.06);
+    fl.frequency.setValueAtTime(f0, t); if (slide) fl.frequency.exponentialRampToValueAtTime(Math.max(40, f0 * slide), t + dur);
+    fl.Q.value = q;
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, this.vary(gain, 0.15)), t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(fl); fl.connect(g); this.out(g, wet);
+    s.start(t, Math.random() * 1.5); s.stop(t + dur + 0.05);
+  },
+  // a held sound whose level/pitch the game steers every frame
+  hold(key, build) {
+    if (!this.ctx || this.quiet || this.ctx.state !== "running") return null;
+    this.holds = this.holds || {};
+    if (!this.holds[key]) this.holds[key] = build(this.ctx);
+    return this.holds[key];
+  },
+  stopHolds() {
+    if (!this.holds) return;
+    for (const k in this.holds) { try { this.holds[k].stop(); } catch (e) { /* already stopped */ } }
+    this.holds = {};
+  },
+  setMuted(m) {
+    this.muted = m; store.set("muted", m);
+    if (this.master) this.master.gain.setTargetAtTime(m ? 0 : 0.85, this.ctx.currentTime, 0.02);
+  },
+};
+// pentatonic helper: C minor pentatonic from C3
+const PENTA = [0, 3, 5, 7, 10];
+const noteHz = (idx, base = 130.81) => base * Math.pow(2, (Math.floor(idx / 5) * 12 + PENTA[((idx % 5) + 5) % 5]) / 12);
+class Shake {
+  constructor() { this.t = 0; this.time = 0; this.bx = 0; this.by = 0; }
+  add(a, bx = 0, by = 0) { if (REDUCED) return; this.t = Math.min(1, this.t + a); if (bx || by) { this.bx = bx; this.by = by; } }
+  update(dt) { this.time += dt; this.t = Math.max(0, this.t - dt * 2.2); }
+  offset(max) {
+    const a = this.t * this.t * max; if (a < 0.02) return { x: 0, y: 0 };
+    const s = this.time;
+    const nx = Math.sin(s * 37.1) * 0.5 + Math.sin(s * 61.7 + 1.3) * 0.3 + Math.sin(s * 97.3 + 4.1) * 0.2;
+    const ny = Math.sin(s * 41.3 + 2.2) * 0.5 + Math.sin(s * 67.9 + 5.1) * 0.3 + Math.sin(s * 89.1 + 0.7) * 0.2;
+    const al = 0.6 + 0.4 * Math.sin(s * 29.3);
+    return { x: a * (this.bx * al + 0.45 * nx), y: a * (this.by * al + 0.45 * ny) };
+  }
+}
+
+class Particles {
+  constructor(max = 900) { this.p = []; this.max = max; }
+  add(o) { if (REDUCED && !o.keep) return; if (this.p.length >= this.max) this.p.shift(); this.p.push(Object.assign({ x: 0, y: 0, vx: 0, vy: 0, life: 0.5, t: 0, size: 2, color: "#eee7db", drag: 3, grav: 0, shape: "sq", spin: 0, a: 0 }, o)); }
+  burst(x, y, n, o) {
+    for (let i = 0; i < n; i++) {
+      const a = o.angle !== undefined ? o.angle + rnd(-o.spread, o.spread) : rnd(TAU);
+      const sp = rnd(o.speed[0], o.speed[1]);
+      this.add(Object.assign({}, o, { x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: rnd(o.life[0], o.life[1]), size: o.size instanceof Array ? rnd(o.size[0], o.size[1]) : o.size, a: rnd(TAU) }));
+    }
+  }
+  update(dt) {
+    const p = this.p;
+    for (let i = p.length - 1; i >= 0; i--) {
+      const q = p[i]; q.t += dt;
+      if (q.t >= q.life) { p.splice(i, 1); continue; }
+      const d = Math.exp(-q.drag * dt); q.vx *= d; q.vy *= d; q.vy += q.grav * dt;
+      q.x += q.vx * dt; q.y += q.vy * dt; q.a += q.spin * dt;
+    }
+  }
+  draw(ctx) {
+    for (const q of this.p) {
+      const k = 1 - q.t / q.life;
+      ctx.globalAlpha = Math.min(1, k * 1.4);
+      ctx.fillStyle = q.color;
+      const s = q.size * (q.shrink === false ? 1 : 0.35 + 0.65 * k);
+      if (q.shape === "ring") {
+        ctx.strokeStyle = q.color; ctx.lineWidth = q.lw || 2;
+        ctx.beginPath(); ctx.arc(q.x, q.y, q.r0 + (q.r1 - q.r0) * (q.t / q.life), 0, TAU); ctx.stroke();
+      } else if (q.shape === "line") {
+        ctx.strokeStyle = q.color; ctx.lineWidth = s;
+        ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(q.x - q.vx * 0.03, q.y - q.vy * 0.03); ctx.stroke();
+      } else if (q.shape === "tri") {
+        ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(q.a);
+        ctx.beginPath(); ctx.moveTo(s, 0); ctx.lineTo(-s * 0.6, s * 0.7); ctx.lineTo(-s * 0.6, -s * 0.7); ctx.closePath(); ctx.fill(); ctx.restore();
+      } else {
+        ctx.fillRect(q.x - s / 2, q.y - s / 2, s, s);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
+
+// ============================================================ stage: canvas sizing, fixed-step loop, text
+// A view shows one game in a world rectangle (vx, vy, vw, vh) scaled to fit its canvas.
+class View {
+  constructor(canvas, opts = {}) {
+    this.cv = canvas; this.ctx = canvas.getContext("2d");
+    this.attract = !!opts.attract;
+    this.fx = new Particles(this.attract ? 300 : 900); this.shake = new Shake();
+    this.acc = 0; this.step = 1 / 60; this.freeze = 0; this.time = 0;
+    this.cw = 1; this.ch = 1; this.dpr = 1; this.s = 1; this.ox = 0; this.oy = 0;
+    this.pops = []; this.alive = true;
+  }
+  fit() {
+    const r = this.cv.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, this.attract ? 1.5 : 2);
+    const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
+    if (w !== this.cv.width || h !== this.cv.height) { this.cv.width = w; this.cv.height = h; }
+    this.cw = w; this.ch = h; this.dpr = dpr;
+    const lay = this.lay = this.layout(r.width, r.height);
+    if (lay.touch) {
+      // a touch screen: the field takes everything the score and the buttons leave it
+      const p = lay.pad * dpr, L = lay.left * dpr, R = lay.right * dpr, T = lay.top * dpr, B = lay.bottom * dpr;
+      const aw = w - L - R - p * 2, ah = h - T - B - p * 2;
+      this.s = Math.max(0.01, Math.min(aw / this.vw, ah / this.vh));
+      const fw = this.vw * this.s, fh = this.vh * this.s;
+      this.ox = clamp((w - fw) / 2, L + p, Math.max(L + p, w - R - p - fw)) - this.vx * this.s;
+      this.oy = T + p + (ah - fh) / 2 - this.vy * this.s;
+      return;
+    }
+    const pad = this.attract ? 0 : 10 * dpr, top = this.attract ? 0 : this.hudH(), foot = this.attract ? 0 : (this.footH || 0) * this.u();
+    this.s = Math.min((w - pad * 2) / this.vw, (h - top - foot - pad * 2) / this.vh);
+    this.ox = (w - this.vw * this.s) / 2 - this.vx * this.s;
+    this.oy = top + Math.min((h - top - foot - this.vh * this.s) / 2, (this.alignTop && !this.attract ? 8 * dpr : 1e9)) - this.vy * this.s;
+  }
+  // What the field must leave free, in CSS px. A mouse keeps the page as it always was. A phone held upright keeps
+  // the score strip on top and gets a strip of buttons underneath, where a thumb rests; a phone on its side has no
+  // height to spare, so the score moves into a panel on the left and the buttons into the two lower corners.
+  layout(W, H) {
+    if (this.attract || !TOUCH.on) return { mode: this.attract ? "attract" : "desk", touch: false };
+    const sa = this.safe || (this.safe = { t: this.safeTop || 0, r: 0, b: 0, l: 0 });
+    if (H < 480 && W > H * 1.3) return { mode: "wide", touch: true, top: sa.t, bottom: sa.b, left: sa.l + clamp(W * 0.2, 128, 190), right: sa.r + 56, pad: 6 };
+    const tall = { mode: "tall", touch: true, top: sa.t + ((this.hudU || 70) * this.u()) / this.dpr, bottom: sa.b + 52, left: sa.l, right: sa.r, pad: 5 };
+    // A view whose score block is small enough to sit between the buttons (hudLow) gives up the top strip whenever
+    // height is what limits its field, and the field grows into it. With height to spare the score stays on top.
+    if (this.hudLow && (H - tall.top - tall.bottom - 10) / this.vh < (W - sa.l - sa.r - 10) / this.vw) { tall.low = true; tall.top = sa.t; }
+    return tall;
+  }
+  // where the score block is drawn: centre x, top y and the width it may use (device px)
+  hud() {
+    const lay = this.lay, d = this.dpr;
+    if (lay && lay.mode === "wide") { const x0 = (this.safe.l + 8) * d, x1 = (lay.left - 4) * d; return { cx: (x0 + x1) / 2, w: x1 - x0, y0: this.hudTop() + 4 * this.u(), wide: true }; }
+    if (lay && lay.low) { const s = this.slot(); return { cx: s.cx, w: s.w, y0: this.ch - (this.safe.b + 52) * d - 8 * this.u(), wide: false, low: true }; }
+    return { cx: this.cw / 2, w: this.cw, y0: this.hudTop(), wide: false };
+  }
+  // the place for one-off instructions on a touch screen: between the buttons under the field, or under the score
+  // in the side panel
+  slot() {
+    const d = this.dpr, sa = this.safe;
+    if (this.lay.mode === "wide") { const h = this.hud(); return { cx: h.cx, y: h.y0 + 92 * this.u(), w: h.w, anchor: "top" }; }
+    const x0 = (sa.l + 6 + 46 + 8) * d, x1 = this.cw - (sa.r + 6 + 46 + 6 + 46 + 8) * d;
+    return { cx: (x0 + x1) / 2, y: this.ch - (sa.b + 3 + 23) * d, w: x1 - x0, anchor: "middle" };
+  }
+  // small print never drops under 12 CSS px on a touch screen
+  fs(n) { return Math.max(n * this.u(), TOUCH.on && !this.attract ? 12 * this.dpr : 0); }
+  // n CSS px as a world length, for marks that must stay visible when the field is drawn small
+  wpx(n) { return (n * this.dpr) / this.s; }
+  // phrases packed into as few centred lines as fit maxW
+  note(parts, cx, y, { size = 14, color = COL.bone, alpha = 1, maxW = 200, weight = 500, anchor = "top" } = {}) {
+    const c = this.ctx; c.font = `${weight} ${Math.round(size)}px "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace`;
+    const lines = []; let cur = "";
+    for (const p of parts) { const t = cur ? cur + " " + p : p; if (cur && c.measureText(t).width > maxW) { lines.push(cur); cur = p; } else cur = t; }
+    if (cur) lines.push(cur);
+    const lh = size * 1.28, H = lines.length * lh, y0 = anchor === "middle" ? y - H / 2 : anchor === "bottom" ? y - H : y;
+    lines.forEach((l, i) => this.text(l, cx, y0 + (i + 0.5) * lh, { size, color, alpha, weight, align: "center", base: "middle", maxW }));
+    return H;
+  }
+  // a touch screen's instruction (or the "tap again" question from a button), drawn in the slot
+  drawSlot(parts, color = COL.bone, alpha = 0.9, dy = 0) {
+    const s = this.slot(), ask = this.ask;
+    if (ask) { parts = ask; color = COL.ore; alpha = 1; }
+    return parts ? this.note(parts, s.cx, s.y + dy, { size: this.fs(13), color, alpha, maxW: s.w, anchor: s.anchor, weight: ask ? 600 : 500 }) : 0;
+  }
+  // the score strip pinned to the top of the screen (below any notch)
+  hudTop() { return (this.safeTop || 0) * this.dpr; }
+  hudH() { return this.hudTop() + 70 * this.u(); }
+  // CSS pixel position relative to the canvas -> world
+  toWorld(px, py) { return { x: (px * this.dpr - this.ox) / this.s, y: (py * this.dpr - this.oy) / this.s }; }
+  hitstop(ms) { if (REDUCED || this.attract) return; this.freeze = Math.max(this.freeze, ms / 1000); }
+  frame(realDt) {
+    this.fit();
+    this.acc += Math.min(realDt, 0.1);
+    let n = 0;
+    while (this.acc >= this.step && n < 6) {
+      this.acc -= this.step; n++; this.time += this.step;
+      this.shake.update(this.step); this.fx.update(this.step);
+      for (const p of this.pops) { p.t += this.step; p.y -= 26 * this.step; }
+      this.pops = this.pops.filter((p) => p.t < p.life);
+      if (this.freeze > 0) this.freeze -= this.step; else this.tick(this.step);
+    }
+    if (n === 6) this.acc = 0;
+    this.draw();
+  }
+  pop(x, y, text, color = COL.bone, size = 15, life = 1) { this.pops.push({ x: clamp(x, this.vx + 90, this.vx + this.vw - 90), y, text, color, size, t: 0, life }); }
+  drawPops() {
+    for (const p of this.pops) {
+      const a = p.t < p.life * 0.65 ? 1 : 1 - (p.t - p.life * 0.65) / (p.life * 0.35);
+      this.text(p.text, this.ox + p.x * this.s, this.oy + p.y * this.s, { size: this.fs(p.size), color: p.color, align: "center", alpha: a, weight: 600 });
+    }
+  }
+  // a unit for HUD sizes: CSS pixels times device pixel ratio, gently scaled with the canvas
+  u() { return this.dpr * clamp(Math.min(this.cw, this.ch) / this.dpr / 720, 0.82, 1.25); }
+  text(str, x, y, { size = 14, weight = 500, color = COL.bone, align = "left", base = "alphabetic", alpha = 1, spacing = 0, maxW = 0 } = {}) {
+    const c = this.ctx, fam = '"IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace';
+    c.font = `${weight} ${Math.round(size)}px ${fam}`;
+    if (maxW > 0) { const w = c.measureText(str).width; if (w > maxW) { size = Math.max(8, (size * maxW) / w); c.font = `${weight} ${Math.round(size)}px ${fam}`; } }
+    c.fillStyle = color; c.textAlign = align; c.textBaseline = base; c.globalAlpha = alpha;
+    if (spacing && "letterSpacing" in c) c.letterSpacing = spacing + "px";
+    c.fillText(str, x, y);
+    if (spacing && "letterSpacing" in c) c.letterSpacing = "0px";
+    c.globalAlpha = 1;
+  }
+  worldTransform(shakeMax = 10) {
+    const sh = this.shake.offset(shakeMax);
+    this.ctx.setTransform(this.s, 0, 0, this.s, this.ox + sh.x * this.s, this.oy + sh.y * this.s);
+    return sh;
+  }
+  // game-over card shared by both games
+  drawCard(title, big, lines, t) {
+    const c = this.ctx, a = clamp(t / 0.35, 0, 1), u = this.u(), cx = this.cw / 2, cy = this.ch / 2;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.fillStyle = `rgba(14,13,12,${0.78 * a})`; c.fillRect(0, 0, this.cw, this.ch);
+    if (t < 0.15) return;
+    this.text(title, cx, cy - 74 * u, { size: this.fs(12), weight: 600, color: COL.dust, align: "center", spacing: 3 * u / this.dpr, alpha: a });
+    this.text(big, cx, cy - 14 * u, { size: 56 * u, weight: 600, color: COL.bone, align: "center", alpha: a, maxW: this.cw * 0.9 });
+    if (TOUCH.on) {
+      // on a narrow screen a long line of figures wraps at its dots instead of shrinking to nothing
+      let y = cy + 10 * u;
+      for (const l of lines) y += Math.max(24 * u, this.note(l[0].split(" · ").map((p, i, all) => (i < all.length - 1 ? p + " ·" : p)), cx, y, { size: this.fs(14), color: l[1] || COL.dust, alpha: a, maxW: this.cw * 0.9 }) + 5 * u);
+      if (t > 0.7) this.text("tap to go again", cx, y + 30 * u, { size: this.fs(16), weight: 600, color: COL.bone, align: "center", alpha: 0.55 + 0.45 * Math.sin(this.time * 4) });
+      return;
+    }
+    lines.forEach((l, i) => this.text(l[0], cx, cy + (24 + i * 24) * u, { size: 14 * u, color: l[1] || COL.dust, align: "center", alpha: a, maxW: this.cw * 0.9 }));
+    if (t > 0.7) this.text("tap to go again", cx, cy + (40 + lines.length * 24) * u, { size: 13 * u, weight: 600, color: COL.bone, align: "center", alpha: 0.55 + 0.45 * Math.sin(this.time * 4) });
+  }
+}
+
+// ============================================================ KERF — rules (no drawing)
+// Mites bounce around a slab. Draw a line across it: a cut grows both ways from where you
+// started, and a mite that touches it before it is finished snaps it. A finished cut splits
+// the slab; any piece with no mites on it falls away, and mites squeezed into a sliver are
+// crushed (the sliver falls with them). Cuts along the grain grow twice as fast.
+// You have a stock of cuts; every cut, finished or snapped, uses one. Cut away three quarters
+// of the slab to clear it and earn more. The run ends when the stock runs out.
+const KF = {
+  W: 1000, H: 1000, MITE_R: 14, V: 380, RIP: 2.2, RIP_ANGLE: 0.2, GOAL: 0.75,
+  CRUSH: 22000, START_CUTS: 10, LEVEL_CUTS: 6, SUB: 4, MIN_CUT: 30,
+};
+const KERF_LEVELS = (() => {
+  const ngon = (k, rx, ry, rot = 0) => { const p = []; for (let i = 0; i < k; i++) { const a = rot + (i / k) * TAU; p.push([500 + Math.cos(a) * rx, 500 + Math.sin(a) * ry]); } return p; };
+  const rect = (w, h) => [[500 - w / 2, 500 - h / 2], [500 + w / 2, 500 - h / 2], [500 + w / 2, 500 + h / 2], [500 - w / 2, 500 + h / 2]];
+  const plus = (a, b) => [[500 - b, 500 - a], [500 + b, 500 - a], [500 + b, 500 - b], [500 + a, 500 - b], [500 + a, 500 + b], [500 + b, 500 + b], [500 + b, 500 + a], [500 - b, 500 + a], [500 - b, 500 + b], [500 - a, 500 + b], [500 - a, 500 - b], [500 - b, 500 - b]];
+  const ell = [[90, 120], [540, 120], [540, 460], [910, 460], [910, 880], [90, 880]];
+  const tri = [[500, 70], [940, 860], [60, 860]];
+  return [
+    { name: "Board", poly: rect(860, 600), grain: 0 },
+    { name: "Hex", poly: ngon(6, 450, 430, Math.PI / 6), grain: Math.PI / 2 },
+    { name: "Ell", poly: ell, grain: 0.35 },
+    { name: "Cross", poly: plus(440, 160), grain: Math.PI / 4 },
+    { name: "Wedge", poly: tri, grain: Math.PI / 3 },
+    { name: "Disc", poly: ngon(24, 440, 440), grain: 2.4 },
+    { name: "Long", poly: rect(920, 380), grain: Math.PI / 2 },
+  ];
+})();
+
+class KerfSim {
+  constructor(seed = 1, opts = {}) { this.rng = new Rng(seed); this.portrait = !!opts.portrait; this.score = 0; this.stock = KF.START_CUTS; this.level = 0; this.over = false; this.events = []; this.t = 0;
+    this.stats = { cuts: 0, snaps: 0, crushed: 0, rips: 0, levels: 0, bestCut: 0 };
+    this.nextLevel(); }
+  spec(n) {
+    const base = KERF_LEVELS[(n - 1) % KERF_LEVELS.length], lap = Math.floor((n - 1) / KERF_LEVELS.length);
+    return { name: base.name, poly: base.poly, grain: (base.grain + lap * 0.9) % Math.PI, mites: Math.min(6, 2 + Math.floor((n - 1) * 0.5)), speed: Math.min(270, 200 + (n - 1) * 12) + lap * 10 };
+  }
+  nextLevel() {
+    this.level++;
+    const L = this.spec(this.level), r = this.rng;
+    // on a tall screen every slab is turned on its side (mirrored across the diagonal)
+    this.L = L; this.grain = this.portrait ? (Math.PI / 2 - L.grain + Math.PI) % Math.PI : L.grain;
+    const poly = KG.orient(L.poly.map((p) => (this.portrait ? [p[1], p[0]] : [p[0], p[1]])));
+    this.A0 = KG.area(poly); this.removed = 0; this.levelT = 0;
+    this.pieces = [{ poly, area: this.A0 }];
+    this.cut = null; this.state = "play"; this.cuts = []; this.crushedHere = 0;
+    this.mites = [];
+    for (let i = 0; i < L.mites; i++) {
+      let x = 500, y = 500;
+      for (let k = 0; k < 200; k++) {
+        const b = KG.bbox(poly); x = r.range(b.x0, b.x1); y = r.range(b.y0, b.y1);
+        if (!KG.inside(poly, x, y) || this.edgeDist(poly, x, y) < 40) continue;
+        if (this.mites.some((m) => Math.hypot(m.x - x, m.y - y) < 90)) continue;
+        break;
+      }
+      const a = r.range(0, TAU);
+      this.mites.push({ x, y, vx: Math.cos(a) * L.speed, vy: Math.sin(a) * L.speed, r: KF.MITE_R, piece: this.pieces[0], id: i });
+    }
+    this.events.push({ e: "level", n: this.level });
+  }
+  edgeDist(poly, x, y) { let d = Infinity; for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length]; d = Math.min(d, KG.segDist(x, y, a[0], a[1], b[0], b[1])); } return d; }
+  pieceAt(x, y) { return this.pieces.find((p) => KG.inside(p.poly, x, y)) || null; }
+  // the chord a cut from (x, y) at angle a would make: [far end, near end, lengths]
+  chord(x, y, a) {
+    const piece = this.pieceAt(x, y); if (!piece) return null;
+    const dx = Math.cos(a), dy = Math.sin(a);
+    const iv = KG.intervals(piece.poly, x, y, dx, dy).find((v) => v[0] <= 1e-6 && v[1] >= -1e-6);
+    if (!iv) return null;
+    const L1 = iv[1], L2 = -iv[0];
+    if (L1 + L2 < KF.MIN_CUT) return null;
+    return { piece, ox: x, oy: y, dx, dy, L1, L2, A: [x + dx * L1, y + dy * L1], B: [x - dx * L2, y - dy * L2], rip: this.isRip(a) };
+  }
+  isRip(a) { let d = Math.abs(((a - this.grain) % Math.PI + Math.PI) % Math.PI); d = Math.min(d, Math.PI - d); return d < KF.RIP_ANGLE; }
+  start(x, y, a) {
+    if (this.cut || this.state !== "play" || this.over || this.stock <= 0) return false;
+    const c = this.chord(x, y, a); if (!c) return false;
+    this.stock--;
+    this.cut = Object.assign(c, { a1: 0, a2: 0, t: 0, speed: KF.V * (c.rip ? KF.RIP : 1) });
+    this.events.push({ e: "start", rip: c.rip });
+    return true;
+  }
+  tips(c) { return [[c.ox + c.dx * c.a1, c.oy + c.dy * c.a1], [c.ox - c.dx * c.a2, c.oy - c.dy * c.a2]]; }
+  step(dt) {
+    this.t += dt;
+    if (this.state !== "play") return;
+    this.levelT += dt;
+    const h = dt / KF.SUB;
+    for (let k = 0; k < KF.SUB; k++) {
+      for (const m of this.mites) this.moveMite(m, h);
+      const c = this.cut;
+      if (c) {
+        c.a1 = Math.min(c.L1, c.a1 + c.speed * h); c.a2 = Math.min(c.L2, c.a2 + c.speed * h);
+        const [p1, p2] = this.tips(c);
+        for (const m of this.mites) {
+          if (m.piece !== c.piece) continue;
+          if (KG.segDist(m.x, m.y, p1[0], p1[1], p2[0], p2[1]) < m.r) { this.snap(m); break; }
+        }
+        if (this.cut && c.a1 >= c.L1 && c.a2 >= c.L2) this.complete();
+        if (this.state !== "play") return;
+      }
+    }
+  }
+  moveMite(m, h) {
+    const poly = m.piece.poly, ox = m.x, oy = m.y;
+    m.x += m.vx * h; m.y += m.vy * h;
+    for (let pass = 0; pass < 2; pass++) {
+      let bd = Infinity, bx = 0, by = 0;
+      for (let i = 0; i < poly.length; i++) {
+        const a = poly[i], b = poly[(i + 1) % poly.length], ex = b[0] - a[0], ey = b[1] - a[1], l2 = ex * ex + ey * ey;
+        let t = l2 > 0 ? ((m.x - a[0]) * ex + (m.y - a[1]) * ey) / l2 : 0; t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const qx = a[0] + ex * t, qy = a[1] + ey * t, d = (qx - m.x) ** 2 + (qy - m.y) ** 2;
+        if (d < bd) { bd = d; bx = qx; by = qy; }
+      }
+      const d = Math.sqrt(bd);
+      if (d >= m.r && KG.inside(poly, m.x, m.y)) break;
+      let nx = (m.x - bx) / (d || 1), ny = (m.y - by) / (d || 1);
+      if (!KG.inside(poly, m.x, m.y)) { nx = -nx; ny = -ny; }
+      const vn = m.vx * nx + m.vy * ny;
+      if (vn < 0) { m.vx -= 2 * vn * nx; m.vy -= 2 * vn * ny; this.events.push({ e: "bounce", x: bx, y: by }); }
+      m.x = bx + nx * (m.r + 0.01); m.y = by + ny * (m.r + 0.01);
+    }
+    if (!KG.inside(poly, m.x, m.y)) { m.x = ox; m.y = oy; m.vx = -m.vx; m.vy = -m.vy; }
+  }
+  snap(m) {
+    const c = this.cut; this.cut = null;
+    this.stats.snaps++;
+    const [p1, p2] = this.tips(c);
+    this.events.push({ e: "snap", x: m.x, y: m.y, p1, p2, o: [c.ox, c.oy], mite: m.id });
+    this.checkOut();
+  }
+  complete() {
+    const c = this.cut; this.cut = null;
+    const parts = KG.split(c.piece.poly, c.A, c.B);
+    this.stats.cuts++; if (c.rip) this.stats.rips++;
+    this.cuts.push({ A: c.A, B: c.B, rip: c.rip });
+    if (!parts) { this.events.push({ e: "cut", A: c.A, B: c.B, falls: [], rip: c.rip, pts: 0 }); this.checkOut(); return; }
+    const idx = this.pieces.indexOf(c.piece), falls = [], keep = [];
+    for (const poly of parts) {
+      const piece = { poly, area: KG.area(poly) };
+      const on = this.mites.filter((m) => m.piece === c.piece && KG.inside(poly, m.x, m.y));
+      if (!on.length) { falls.push({ poly, area: piece.area, mites: [] }); continue; }
+      if (piece.area < KF.CRUSH) { falls.push({ poly, area: piece.area, mites: on, crushed: true }); continue; }
+      for (const m of on) m.piece = piece;
+      keep.push(piece);
+    }
+    // a mite that sat exactly on the line goes with the larger kept piece
+    for (const m of this.mites) if (m.piece === c.piece) m.piece = keep[0] || null;
+    this.pieces.splice(idx, 1, ...keep);
+    let gone = 0, crushed = 0;
+    for (const f of falls) { gone += f.area; if (f.crushed) { crushed += f.mites.length; for (const m of f.mites) m.dead = true; } }
+    this.mites = this.mites.filter((m) => !m.dead && m.piece);
+    this.removed += gone;
+    // big cuts are worth more than the same area in small ones
+    let crushPts = 0; for (let i = 0; i < crushed; i++) crushPts += 300 * ++this.crushedHere; // each crush in a slab is worth more
+    const frac = gone / this.A0, pts = Math.round(1600 * Math.pow(frac, 1.5)) + crushPts;
+    this.score += pts; this.stats.crushed += crushed; this.stats.bestCut = Math.max(this.stats.bestCut, frac);
+    this.events.push({ e: "cut", A: c.A, B: c.B, falls, rip: c.rip, pts, frac, crushed });
+    if (this.removed / this.A0 >= KF.GOAL || !this.mites.length) this.clear(); else this.checkOut();
+  }
+  checkOut() { if (this.stock <= 0 && !this.cut && this.state === "play") { this.over = true; this.state = "over"; this.events.push({ e: "over" }); } }
+  clear() {
+    const extra = Math.max(0, this.removed / this.A0 - KF.GOAL);
+    const bonus = 500 + Math.round(extra * 4000) + this.stock * 100;
+    this.score += bonus; this.stats.levels++;
+    this.stock += KF.LEVEL_CUTS;
+    this.state = "clear";
+    this.events.push({ e: "clear", bonus, n: this.level, removed: this.removed / this.A0, t: this.levelT, cuts: this.cuts.length, earned: KF.LEVEL_CUTS });
+  }
+  // play a cut forward on a copy: does it snap (where), what falls, and where the mites go meanwhile
+  forecast(x, y, a) {
+    const c = this.clone(); c.stock = Math.max(1, c.stock);
+    const paths = c.mites.map((m) => [[m.x, m.y]]);
+    if (!c.start(x, y, a)) return null;
+    let t = 0, k = 0;
+    while (c.cut && t < 6) { c.step(1 / 60); t += 1 / 60; if (++k % 3 === 0) c.mites.forEach((m, i) => paths[i] && paths[i].push([m.x, m.y])); }
+    const snap = c.events.find((e) => e.e === "snap"), cut = c.events.find((e) => e.e === "cut");
+    return { snap: snap ? { x: snap.x, y: snap.y } : null, falls: cut ? cut.falls : [], t, paths, frac: cut ? cut.frac || 0 : 0 };
+  }
+  progress() { return this.removed / this.A0; }
+  clone() {
+    const c = Object.create(KerfSim.prototype);
+    Object.assign(c, this);
+    c.rng = this.rng.clone(); c.events = []; c.stats = Object.assign({}, this.stats); c.cuts = this.cuts.slice();
+    const map = new Map(); c.pieces = this.pieces.map((p) => { const q = { poly: p.poly, area: p.area }; map.set(p, q); return q; });
+    c.mites = this.mites.map((m) => Object.assign({}, m, { piece: map.get(m.piece) }));
+    c.cut = this.cut ? Object.assign({}, this.cut, { piece: map.get(this.cut.piece) }) : null;
+    return c;
+  }
+}
+
+// ============================================================ KERF — drawing, sound, input
+class KerfView extends View {
+  constructor(canvas, opts = {}) {
+    super(canvas, opts);
+    this.vx = 30; this.vw = 940; this.vy = 40; this.vh = 920; this.footH = 54;
+    this.best = this.attract ? 0 : store.get("kerf.best", 0);
+    this.newRun();
+  }
+  newRun() {
+    const r = this.cv.getBoundingClientRect();
+    this.sim = new KerfSim((Math.random() * 1e9) >>> 0, { portrait: r.height > r.width * 1.15 });
+    this.frameLevel();
+    this.drag = null; this.debris = []; this.shards = []; this.overT = 0; this.clearT = -1; this.introT = 0;
+    this.newBest = false; this.saved = false; this.botT = 0.8; this.botPlan = null; this.flash = 0;
+  }
+  // ---------------------------------------------------------------- input
+  // A drag has an origin (o: where the cut grows from) and an anchor (a: where the direction is measured from).
+  // They are the same point unless a finger landed beside the slab and swiped onto it: then the cut starts where
+  // the swipe crossed the edge and runs the way the whole swipe ran.
+  pointer(type, px, py, kind) {
+    const w = this.toWorld(px, py), sim = this.sim;
+    if (type === "down") {
+      if (sim.over) { if (this.overT > 0.6) this.newRun(); return; }
+      if (sim.state === "clear") { if (this.clearT > 0.5) this.advance(); return; }
+      this.fc = null;
+      const on = !!sim.pieceAt(w.x, w.y);
+      if (!on && kind !== "touch") { this.drag = null; return; }
+      this.drag = { wait: !on, ox: w.x, oy: w.y, ax: w.x, ay: w.y, x: w.x, y: w.y, px, py, qx: px, qy: py, len: 0 };
+    } else if (type === "move") {
+      const d = this.drag; if (!d) return;
+      if (d.wait) this.enter(d, w.x, w.y);
+      d.x = w.x; d.y = w.y; d.qx = px; d.qy = py; d.len = d.wait ? 0 : Math.hypot(px - d.px, py - d.py);
+    } else if (type === "up") {
+      const d = this.drag; this.drag = null; this.fc = null; if (!d) return;
+      if (d.wait) this.enter(d, w.x, w.y);
+      if (d.wait) return; // it never reached the slab
+      d.x = w.x; d.y = w.y;
+      if (Math.hypot(px - d.px, py - d.py) < 12) return; // a tap is not a cut
+      if (!sim.start(d.ox, d.oy, Math.atan2(d.y - d.ay, d.x - d.ax))) { if (sim.cut) Sfx.noise({ dur: 0.04, gain: 0.03, f: 900, key: "busy", gap: 0.1 }); }
+    } else if (type === "cancel") { this.drag = null; this.fc = null; }
+  }
+  // walk from the swipe's last point to this one; the first step that lands on the slab becomes the cut's origin
+  enter(d, x, y) {
+    for (let i = 1; i <= 12; i++) { const t = i / 12, qx = lerp(d.x, x, t), qy = lerp(d.y, y, t); if (this.sim.pieceAt(qx, qy)) { d.wait = false; d.ox = qx; d.oy = qy; return; } }
+  }
+  inProgress() { const s = this.sim; return s.level > 1 || s.stats.cuts + s.stats.snaps > 0 || !!s.cut; }
+  key(code) {
+    if (this.sim.over && (code === "Space" || code === "Enter")) this.newRun();
+    else if (this.sim.state === "clear" && (code === "Space" || code === "Enter")) this.advance();
+  }
+  keysHeld() {}
+  advance() {
+    if (TOUCH.on) { const r = this.cv.getBoundingClientRect(); this.sim.portrait = r.height > r.width * 1.15; } // a phone may have been turned since the run began
+    this.sim.nextLevel(); this.frameLevel(); this.clearT = -1; this.introT = 0; this.debris = [];
+  }
+  // the view hugs the current slab so it is as large as the screen allows
+  frameLevel() { this.frameTarget(); Object.assign(this, this.want); }
+  // the view eases toward whatever is left of the slab, so the last pieces fill the screen
+  frameTarget() {
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (const p of this.sim.pieces) { const b = KG.bbox(p.poly); x0 = Math.min(x0, b.x0); y0 = Math.min(y0, b.y0); x1 = Math.max(x1, b.x1); y1 = Math.max(y1, b.y1); }
+    let w = x1 - x0, h = y1 - y0; const minS = 420; if (w < minS) { x0 -= (minS - w) / 2; w = minS; } if (h < minS) { y0 -= (minS - h) / 2; h = minS; }
+    const m = 46; this.want = { vx: x0 - m, vy: y0 - m, vw: w + m * 2, vh: h + m * 2 };
+  }
+  // ---------------------------------------------------------------- update
+  tick(dt) {
+    const sim = this.sim;
+    if (this.attract || this.autoplay) this.bot(dt);
+    sim.step(dt);
+    for (const e of sim.events) this.react(e);
+    sim.events.length = 0;
+    this.introT += dt; this.flash = Math.max(0, this.flash - dt * 3);
+    if (sim.state === "play" && !this.drag) { this.frameTarget(); const k = 1 - Math.exp(-dt / 0.35); for (const key of ["vx", "vy", "vw", "vh"]) this[key] += (this.want[key] - this[key]) * k; }
+    if (this.drag && this.drag.len >= 12 && sim.state === "play" && !sim.cut && (this.fcT = (this.fcT || 0) + 1) % 3 === 0) {
+      const d = this.drag; this.fc = sim.forecast(d.ox, d.oy, Math.atan2(d.y - d.ay, d.x - d.ax));
+    }
+    if (!this.attract) this.hum(sim.cut);
+    if (sim.state === "clear") { this.clearT += dt; if (this.clearT > (this.attract ? 1.2 : 1.5)) this.advance(); }
+    if (sim.over) {
+      this.overT += dt;
+      if (!this.saved && !this.attract) { this.saved = true; if (sim.score > this.best) { this.best = sim.score; this.newBest = true; store.set("kerf.best", this.best); store.set("kerf.level", sim.level); } this.onScore && this.onScore(); }
+      if (this.attract && this.overT > 2.5) this.newRun();
+    }
+    for (const d of this.debris) { d.x += d.vx * dt; d.y += d.vy * dt; d.a += d.va * dt; d.z += dt / (d.thin ? 0.45 : 1.3); d.vx *= Math.exp(-0.5 * dt); d.vy *= Math.exp(-0.5 * dt); }
+    this.debris = this.debris.filter((d) => d.z < 1);
+    for (const s of this.shards) { s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 900 * dt; s.a += s.va * dt; s.t += dt; }
+    this.shards = this.shards.filter((s) => s.t < 0.5);
+  }
+  // attract-screen player: reads each mite's heading and waits for a gap
+  bot(dt) {
+    const sim = this.sim; if (sim.cut || sim.state !== "play") return;
+    this.botT -= dt; if (this.botT > 0) return;
+    this.botT = 0.25;
+    let best = null, bv = 0.02;
+    for (let i = 0; i < 24; i++) {
+      const piece = sim.pieces[(Math.random() * sim.pieces.length) | 0], b = KG.bbox(piece.poly);
+      const x = b.x0 + Math.random() * b.w, y = b.y0 + Math.random() * b.h; if (!KG.inside(piece.poly, x, y)) continue;
+      const a = Math.random() < 0.35 ? sim.grain : Math.random() * Math.PI, ch = sim.chord(x, y, a); if (!ch) continue;
+      const sp = KF.V * (ch.rip ? KF.RIP : 1), T = Math.max(ch.L1, ch.L2) / sp;
+      let safe = true;
+      for (const m of sim.mites) {
+        if (m.piece !== ch.piece) continue;
+        for (let k = 0; k <= 10 && safe; k++) { const t = (T * k) / 10, mx = m.x + m.vx * t, my = m.y + m.vy * t, a1 = Math.min(ch.L1, sp * t), a2 = Math.min(ch.L2, sp * t); if (KG.segDist(mx, my, x + ch.dx * a1, y + ch.dy * a1, x - ch.dx * a2, y - ch.dy * a2) < m.r + 30) safe = false; }
+      }
+      if (!safe) continue;
+      const parts = KG.split(ch.piece.poly, ch.A, ch.B); if (!parts) continue;
+      let v = 0; for (const p of parts) if (!sim.mites.some((m) => m.piece === ch.piece && KG.inside(p, m.x + m.vx * T, m.y + m.vy * T))) v += KG.area(p) / sim.A0;
+      if (v > bv) { bv = v; best = { x, y, a }; }
+    }
+    if (best) sim.start(best.x, best.y, best.a);
+  }
+  react(e) {
+    const q = this.attract;
+    switch (e.e) {
+      case "start":
+        Sfx.noise({ dur: 0.08, gain: 0.05, f: e.rip ? 5200 : 3800, q: 1.4 }); Sfx.tone({ f: e.rip ? 660 : 440, type: "triangle", dur: 0.08, gain: 0.03, slide: 1.4 });
+        this.cutHum = 0; break;
+      case "snap": {
+        Sfx.noise({ dur: 0.25, gain: 0.16, f: 2600, q: 0.9 }); Sfx.tone({ f: 200, type: "sawtooth", slide: 0.4, dur: 0.35, gain: 0.06, lp: 1400 });
+        const [p1, p2] = [e.p1, e.p2];
+        for (let i = 0; i < 9; i++) { const t = i / 8, x = lerp(p2[0], p1[0], t), y = lerp(p2[1], p1[1], t); this.shards.push({ x, y, vx: rnd(-160, 160), vy: rnd(-260, -40), a: Math.atan2(p1[1] - p2[1], p1[0] - p2[0]), va: rnd(-9, 9), len: Math.hypot(p1[0] - p2[0], p1[1] - p2[1]) / 9, t: 0 }); }
+        this.fx.burst(e.x, e.y, 14, { speed: [80, 320], life: [0.2, 0.5], size: [2, 5], color: COL.red, drag: 4 });
+        this.fx.add({ x: e.x, y: e.y, shape: "ring", r0: 10, r1: 60, life: 0.4, color: COL.red, lw: 3, keep: true });
+        if (!q) this.pop(e.x, e.y - 30, "snapped", COL.red, 15, 1);
+        this.hitstop(140); this.shake.add(0.45); this.flash = 1; break;
+      }
+      case "cut": {
+        const big = e.frac || 0;
+        Sfx.tone({ f: 70 + (1 - Math.min(1, big * 2)) * 80, type: "sine", slide: 0.55, dur: 0.25 + big * 0.5, gain: 0.14 + big * 0.25, wet: 0.25 });
+        Sfx.noise({ dur: 0.15 + big * 0.4, gain: 0.06 + big * 0.2, f: 500, type: "lowpass", wet: 0.25 });
+        for (const f of e.falls) this.addDebris(f, e);
+        if (e.crushed) { for (let i = 0; i < e.crushed; i++) Sfx.tone({ f: rnd(700, 1000), type: "square", slide: 0.3, dur: 0.12, gain: 0.03, lp: 2400, when: 0.05 + i * 0.07 }); }
+        const mx = (e.A[0] + e.B[0]) / 2, my = (e.A[1] + e.B[1]) / 2;
+        if (!q && e.pts >= 10) this.pop(mx, my, `+${fmtInt(e.pts)}${e.crushed ? ` · ${e.crushed} crushed` : ""}`, e.crushed ? COL.ore : COL.bone, 15 + big * 14, 1.1);
+        for (let i = 0; i < 16; i++) { const t = Math.random(); this.fx.add({ x: lerp(e.A[0], e.B[0], t), y: lerp(e.A[1], e.B[1], t), vx: rnd(-70, 70), vy: rnd(-70, 70), life: rnd(0.2, 0.5), size: rnd(2, 4), color: COL.bone, drag: 4, shape: "line" }); }
+        this.hitstop(clamp(20 + big * 200, 20, 100)); this.shake.add(0.08 + big * 0.5); break;
+      }
+      case "bounce": break;
+      case "clear":
+        this.clearT = 0; this.clearInfo = e;
+        [0, 2, 4, 7, 9, 12].forEach((k, i) => Sfx.tone({ f: noteHz(10 + k), type: "triangle", dur: 0.5, gain: 0.05, when: i * 0.06, wet: 0.6 }));
+        for (const p of this.sim.pieces) this.addDebris({ poly: p.poly, area: p.area, mites: this.sim.mites.filter((m) => m.piece === p), crushed: false, all: true }, null);
+        this.shake.add(0.4); break;
+      case "over": Sfx.tone({ f: noteHz(4), type: "triangle", slide: 0.5, dur: 1.1, gain: 0.08, wet: 0.5 }); break;
+    }
+  }
+  // a rising whine while a cut is growing: the closer to finished, the higher
+  hum(cut) {
+    const h = Sfx.hold("cut", (c) => {
+      const o = c.createOscillator(), g = c.createGain(), f = c.createBiquadFilter();
+      o.type = "sawtooth"; f.type = "lowpass"; f.frequency.value = 1400; g.gain.value = 0;
+      o.connect(f); f.connect(g); g.connect(Sfx.master); o.start();
+      return { o, g, stop() { try { o.stop(); } catch (e) { /* stopped */ } g.disconnect(); } };
+    });
+    if (!h) return;
+    const part = (a, L) => (L > 1e-6 ? a / L : 1), t = Sfx.ctx.currentTime, k = cut ? clamp(Math.min(part(cut.a1, cut.L1), part(cut.a2, cut.L2)), 0, 1) : 0;
+    h.g.gain.setTargetAtTime(cut ? 0.025 : 0, t, cut ? 0.02 : 0.04);
+    h.o.frequency.setTargetAtTime(110 + k * 330 * (cut && cut.rip ? 1.5 : 1), t, 0.03);
+  }
+  addDebris(f, e) {
+    const c = KG.centroid(f.poly), pts = f.poly.map((p) => [p[0] - c[0], p[1] - c[1]]);
+    let nx = 0, ny = 1;
+    if (e) { const dx = e.A[0] - e.B[0], dy = e.A[1] - e.B[1], l = Math.hypot(dx, dy) || 1; nx = -dy / l; ny = dx / l; if ((c[0] - e.A[0]) * nx + (c[1] - e.A[1]) * ny < 0) { nx = -nx; ny = -ny; } }
+    else { const l = Math.hypot(c[0] - 500, c[1] - 500) || 1; nx = (c[0] - 500) / l; ny = (c[1] - 500) / l; }
+    const sp = f.all ? 260 : 120;
+    const thin = f.area < this.sim.A0 * 0.012;
+    this.debris.push({ thin, pts, x: c[0], y: c[1], vx: nx * sp, vy: ny * sp, a: 0, va: rnd(-1, 1) * (f.all ? 1.5 : 0.8), z: 0, grain: this.sim.grain,
+      mites: (f.mites || []).map((m) => ({ x: m.x - c[0], y: m.y - c[1], a: Math.atan2(m.vy, m.vx), crushed: f.crushed })) });
+  }
+  // ---------------------------------------------------------------- draw
+  draw() {
+    const c = this.ctx, sim = this.sim, u = this.u();
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.fillStyle = COL.ink; c.fillRect(0, 0, this.cw, this.ch);
+    if (this.flash > 0) { c.fillStyle = `rgba(226,81,58,${this.flash * 0.12})`; c.fillRect(0, 0, this.cw, this.ch); }
+    const sh = this.worldTransform(12);
+    c.lineJoin = "round"; c.lineCap = "round";
+    for (const d of this.debris.slice().sort((a, b) => b.z - a.z)) this.drawDebris(d);
+    const k = sim.state === "play" ? clamp(this.introT / 0.35, 0, 1) : 1, sc = 0.9 + 0.1 * (k * k * (3 - 2 * k));
+    if (sim.state !== "clear") {
+      // the slab only changes when a cut lands, so it is painted once into a world-space cache
+      if (k >= 1) {
+        const want = Math.min(2.2, this.s * 1.25), key = `${sim.level}|${sim.pieces.map((p) => p.area.toFixed(0)).join(",")}`;
+        if (key !== this.slabKey || !this.slabK || want > this.slabK * 1.3 || want < this.slabK / 1.6) {
+          this.slabKey = key; this.slabK = want;
+          if (!this.slabCv) this.slabCv = document.createElement("canvas");
+          this.slabCv.width = Math.ceil(1000 * want); this.slabCv.height = Math.ceil(1000 * want);
+          const keep = this.ctx; this.ctx = this.slabCv.getContext("2d");
+          this.ctx.setTransform(want, 0, 0, want, 0, 0); this.ctx.lineJoin = "round";
+          for (const p of sim.pieces) this.drawPiece(p.poly);
+          this.ctx = keep;
+        }
+        c.drawImage(this.slabCv, 0, 0, 1000, 1000);
+      }
+      c.save(); c.translate(500, 500); c.scale(sc, sc); c.translate(-500, -500); c.globalAlpha = k;
+      if (k < 1) for (const p of sim.pieces) this.drawPiece(p.poly);
+      for (const m of sim.mites) {
+        // a short wake behind each mite so its heading reads at a glance
+        const sp = Math.hypot(m.vx, m.vy) || 1, ux = m.vx / sp, uy = m.vy / sp;
+        for (let i = 1; i <= 3; i++) { c.fillStyle = `rgba(42,36,32,${0.22 - i * 0.05})`; c.beginPath(); c.arc(m.x - ux * i * 13, m.y - uy * i * 13, KF.MITE_R * (0.8 - i * 0.14), 0, TAU); c.fill(); }
+        this.drawMite(m.x, m.y, Math.atan2(m.vy, m.vx), false);
+      }
+      c.restore(); c.globalAlpha = 1;
+    }
+    if (this.drag && !sim.cut && sim.state === "play") this.drawAim();
+    if (sim.cut) this.drawCut(sim.cut);
+    for (const s of this.shards) { c.strokeStyle = `rgba(226,81,58,${1 - s.t / 0.5})`; c.lineWidth = 3; c.beginPath(); c.moveTo(s.x - Math.cos(s.a) * s.len / 2, s.y - Math.sin(s.a) * s.len / 2); c.lineTo(s.x + Math.cos(s.a) * s.len / 2, s.y + Math.sin(s.a) * s.len / 2); c.stroke(); }
+    this.fx.draw(c);
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    this.drawPops();
+    if (this.attract) return;
+    this.drawHud(u);
+    if (sim.state === "clear" && this.clearT >= 0) {
+      const t = this.clearT, a = clamp(t / 0.25, 0, 1), y = this.ch / 2, i = this.clearInfo;
+      c.fillStyle = `rgba(14,13,12,${0.8 * a})`; c.fillRect(0, y - 44 * u, this.cw, 110 * u);
+      this.text(`level ${i.n} cleared`, this.cw / 2, y, { size: 30 * u, weight: 600, color: COL.bone, align: "center", alpha: a, maxW: this.cw * 0.9 });
+      this.text(`${i.cuts} cut${i.cuts === 1 ? "" : "s"} · ${Math.round(i.removed * 100)}% cut away · +${fmtInt(i.bonus)}`, this.cw / 2, y + 30 * u, { size: this.fs(14), color: COL.oreSoft, align: "center", alpha: a, maxW: this.cw * 0.9 });
+      this.text(`+${i.earned} cuts`, this.cw / 2, y + 56 * u, { size: this.fs(13), color: COL.bone, align: "center", alpha: a });
+    }
+    if (sim.over) this.drawCard("KERF", fmtInt(sim.score), [
+      [this.newBest ? "new best" : `best ${fmtInt(this.best)}`, this.newBest ? COL.ore : COL.dust],
+      [`reached level ${sim.level} · ${sim.stats.cuts} cuts · ${sim.stats.snaps} snapped · ${sim.stats.crushed} crushed`],
+      ["out of cuts"],
+    ], this.overT);
+  }
+  drawPiece(poly) {
+    const c = this.ctx, sim = this.sim;
+    c.beginPath(); poly.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath();
+    c.fillStyle = "#e9e0cf"; c.fill();
+    c.save(); c.clip();
+    // the grain: cuts along it grow more than twice as fast
+    const g = sim.grain, ux = Math.cos(g), uy = Math.sin(g), b = KG.bbox(poly), R = Math.hypot(b.w, b.h) / 2 + 20, cx = b.x0 + b.w / 2, cy = b.y0 + b.h / 2;
+    c.strokeStyle = "rgba(140,112,82,0.2)"; c.lineWidth = 1.6;
+    c.beginPath();
+    for (let k = -R; k <= R; k += 24) { const px = cx - uy * k, py = cy + ux * k, w = Math.sin(k * 0.07) * 6; c.moveTo(px - ux * R - uy * w, py - uy * R + ux * w); c.lineTo(px + ux * R + uy * w, py + uy * R - ux * w); }
+    c.stroke(); c.restore();
+    c.beginPath(); poly.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath();
+    c.strokeStyle = "#b9a98f"; c.lineWidth = 2.5; c.stroke();
+  }
+  drawMite(x, y, a, squashed) {
+    const c = this.ctx, r = KF.MITE_R, ph = this.time * 26 + x * 0.1;
+    c.save(); c.translate(x, y); c.rotate(a); if (squashed) c.scale(1.5, 0.35);
+    c.strokeStyle = "#2a2420"; c.lineWidth = 2;
+    for (let i = 0; i < 3; i++) for (const s of [-1, 1]) { const bx = (i - 1) * r * 0.55, w = Math.sin(ph + i * 2.1 + (s > 0 ? 0 : Math.PI)) * r * 0.3; c.beginPath(); c.moveTo(bx, s * r * 0.45); c.lineTo(bx + w, s * r * 1.25); c.stroke(); }
+    c.fillStyle = "#2a2420"; c.beginPath(); c.ellipse(0, 0, r, r * 0.8, 0, 0, TAU); c.fill();
+    c.fillStyle = COL.ore; c.beginPath(); c.arc(r * 0.45, -r * 0.28, r * 0.17, 0, TAU); c.arc(r * 0.45, r * 0.28, r * 0.17, 0, TAU); c.fill();
+    c.restore();
+  }
+  drawAim() {
+    const d = this.drag, sim = this.sim, c = this.ctx; if (d.wait) return;
+    const len = Math.hypot(d.qx - d.px, d.qy - d.py);
+    // on a phone the slab is drawn small: the aiming marks keep a size a finger-width away can still read
+    const fat = this.lay.touch, k = (world, css) => (fat ? Math.max(world, this.wpx(css)) : world);
+    c.fillStyle = COL.ink; c.beginPath(); c.arc(d.ox, d.oy, k(6, 3.5), 0, TAU); c.fill();
+    if (len < 12) return;
+    const ch = sim.chord(d.ox, d.oy, Math.atan2(d.y - d.ay, d.x - d.ax)); if (!ch) return;
+    const f = this.fc;
+    if (f) {
+      // what would fall, where each mite goes while the cut grows, and where it would snap
+      if (!f.snap) for (const fl of f.falls) { c.beginPath(); fl.poly.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.fillStyle = fl.crushed ? "rgba(240,122,43,.32)" : "rgba(18,17,16,.16)"; c.fill(); }
+      c.strokeStyle = fat ? "rgba(42,36,32,.5)" : "rgba(42,36,32,.35)"; c.lineWidth = k(2, 1.4); c.setLineDash([2, 6]);
+      for (const path of f.paths) { if (path.length < 2) continue; c.beginPath(); path.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.stroke(); }
+      c.setLineDash([]);
+      if (f.snap) { c.strokeStyle = COL.red; c.lineWidth = k(3.5, 2.4); const x = f.snap.x, y = f.snap.y, r = k(13, 8); c.beginPath(); c.moveTo(x - r, y - r); c.lineTo(x + r, y + r); c.moveTo(x + r, y - r); c.lineTo(x - r, y + r); c.stroke(); }
+    }
+    c.strokeStyle = f && f.snap ? "rgba(226,81,58,.85)" : ch.rip ? "rgba(240,122,43,.95)" : "rgba(18,17,16,.55)"; c.lineWidth = k(ch.rip ? 3 : 2.5, 1.7); c.setLineDash([12, 10]); c.lineDashOffset = -this.time * 40;
+    c.beginPath(); c.moveTo(ch.B[0], ch.B[1]); c.lineTo(ch.A[0], ch.A[1]); c.stroke(); c.setLineDash([]);
+    if (ch.rip && fat) {
+      // in screen space, just behind the cut's origin so the finger dragging away from it never covers it
+      const l = Math.hypot(d.qx - d.px, d.qy - d.py) || 1, e = this.dpr, bx = this.ox + ch.ox * this.s - ((d.qx - d.px) / l) * 26 * e, by = this.oy + ch.oy * this.s - ((d.qy - d.py) / l) * 26 * e;
+      c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
+      this.text("with the grain", clamp(bx, 58 * e, this.cw - 58 * e), clamp(by, 12 * e, this.ch - 12 * e), { size: this.fs(12), color: COL.ore, align: "center", base: "middle", weight: 600 });
+      c.restore();
+    } else if (ch.rip) this.text("with the grain", this.ox + ch.ox * this.s, this.oy + (ch.oy - 18) * this.s, { size: 12 * this.u(), color: COL.ore, align: "center", weight: 600 });
+  }
+  drawCut(cut) {
+    const c = this.ctx, [p1, p2] = this.sim.tips(cut);
+    c.strokeStyle = "rgba(240,122,43,.35)"; c.lineWidth = 10; c.beginPath(); c.moveTo(p2[0], p2[1]); c.lineTo(p1[0], p1[1]); c.stroke();
+    c.strokeStyle = COL.ink; c.lineWidth = 3.5; c.beginPath(); c.moveTo(p2[0], p2[1]); c.lineTo(p1[0], p1[1]); c.stroke();
+    // the unfinished ends are the fragile part
+    c.strokeStyle = "rgba(18,17,16,.2)"; c.lineWidth = 2; c.setLineDash([4, 8]); c.beginPath(); c.moveTo(cut.B[0], cut.B[1]); c.lineTo(cut.A[0], cut.A[1]); c.stroke(); c.setLineDash([]);
+    const tip = this.lay.touch ? Math.max(6, this.wpx(3.5)) : 6;
+    for (const [p, done] of [[p1, cut.a1 >= cut.L1], [p2, cut.a2 >= cut.L2]]) if (!done) { c.fillStyle = COL.ore; c.beginPath(); c.arc(p[0], p[1], tip, 0, TAU); c.fill(); }
+  }
+  drawDebris(d) {
+    const c = this.ctx, sc = 1 - 0.6 * d.z * d.z, al = d.z < 0.6 ? 1 : Math.max(0, 1 - (d.z - 0.6) / 0.4), k = Math.min(1, d.z * 1.2);
+    c.save(); c.globalAlpha = al; c.translate(d.x, d.y); c.rotate(d.a); c.scale(sc, sc);
+    c.beginPath(); d.pts.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath();
+    c.fillStyle = `rgb(${lerp(233, 60, k) | 0},${lerp(224, 54, k) | 0},${lerp(207, 48, k) | 0})`; c.fill();
+    c.strokeStyle = `rgba(150,130,104,${1 - k})`; c.lineWidth = 2; c.stroke();
+    for (const m of d.mites) this.drawMite(m.x, m.y, m.a, m.crushed);
+    c.restore(); c.globalAlpha = 1;
+  }
+  drawHud(u) {
+    const sim = this.sim, c = this.ctx, H = this.hud(), cx = H.cx, y0 = H.y0;
+    this.text(fmtInt(sim.score), cx, y0 + 34 * u, { size: 28 * u, weight: 600, color: COL.bone, align: "center", maxW: H.w });
+    // in the side panel the bar is shorter and sits a little left, so the level number still fits beside it
+    const bw = H.wide ? Math.min(300 * u, H.w - 40 * u) : Math.min(300 * u, this.cw * 0.6), by = y0 + 48 * u, prog = clamp(sim.progress(), 0, 1), bx = H.wide ? cx - 9 * u : cx;
+    c.fillStyle = "#2b2724"; c.fillRect(bx - bw / 2, by, bw, 5 * u);
+    c.fillStyle = prog >= KF.GOAL ? COL.ore : COL.bone; c.fillRect(bx - bw / 2, by, bw * prog, 5 * u);
+    c.fillStyle = COL.ore; c.fillRect(bx - bw / 2 + bw * KF.GOAL - 1 * u, by - 4 * u, 2 * u, 13 * u);
+    this.text(`${sim.level}`, bx + bw / 2 + 12 * u, by + 7 * u, { size: this.fs(13), weight: 600, color: COL.dust });
+    // cuts left, as notches; the one a live cut is using is hollow
+    const n = sim.stock + (sim.cut ? 1 : 0), show = Math.min(n, 20), gap = Math.min(10 * u, (H.w - (n > 20 ? 44 : 8) * u) / Math.max(1, show)), x0 = cx - ((show - 1) * gap) / 2;
+    for (let i = 0; i < show; i++) {
+      const x = x0 + i * gap, live = sim.cut && i === show - 1;
+      c.fillStyle = live ? COL.ore : n <= 2 ? COL.red : COL.bone; c.fillRect(x - 1.5 * u, by + 14 * u, 3 * u, 12 * u);
+    }
+    if (n > 20) this.text(`+${n - 20}`, x0 + show * gap + 2 * u, by + 25 * u, { size: this.fs(11), color: COL.dust });
+    if (n === 0 && !sim.over) this.text("last cut", cx, by + 26 * u, { size: this.fs(11), color: COL.red, align: "center" });
+    let first = sim.level === 1 && sim.stats.cuts === 0 && sim.state === "play";
+    if (this.lay.touch) {
+      // Touch words, in the slot between the buttons; the goal sits in the gap between the score and the slab.
+      // They stay until a first piece has fallen, and while a finger is aiming they say what the forecast shows.
+      first = sim.level === 1 && sim.removed === 0 && sim.state === "play";
+      const f = this.drag && !this.drag.wait && this.drag.len >= 12 && !sim.cut ? this.fc : null;
+      const how = !first ? null : !f ? ["drag across the slab,", "lift to cut"] : f.snap ? ["a red × means", "it would snap:", "wait for a gap"] : f.falls.length ? ["the shaded part", "will fall:", "lift to cut"] : ["a mite on each side:", "nothing would fall"];
+      // in the side panel the goal comes first and stays put; the how-to changes under it
+      if (first && H.wide) { const s = this.slot(); this.drawSlot(how, COL.bone, 0.9, this.note(["cut away 75%.", "keep the mites", "off the blade"], s.cx, s.y, { size: this.fs(12), color: COL.dust, maxW: s.w }) + 10 * u); }
+      else this.drawSlot(how);
+      if (first && !H.wide) { const top = this.lay.top * this.dpr, slab = this.oy + (this.vy + 46) * this.s; this.text("cut away 75% · keep the mites off the blade", cx, (top + Math.max(slab, top + 22 * this.dpr)) / 2, { size: this.fs(12), color: COL.dust, align: "center", base: "middle", maxW: this.cw * 0.94 }); }
+    } else if (first) {
+      this.text("drag across the slab, let go to cut · cut away 75%", cx, (this.ch - 40 * u), { size: 13 * u, color: COL.bone, align: "center", alpha: 0.8, maxW: this.cw * 0.92 });
+      this.text("dotted lines show where the mites will go · a red × means it would snap", cx, (this.ch - 20 * u), { size: 12 * u, color: COL.dust, align: "center", alpha: 0.8, maxW: this.cw * 0.92 });
+    }
+  }
+}
+
+// ============================================================ shell: home screen, stage, input routing
+const GAMES = { kerf: KerfView };
+const App = {
+  attract: [], view: null, name: null, paused: false, keys: new Set(), last: 0,
+  boot() {
+    document.querySelectorAll(".game").forEach((card) => {
+      const name = card.dataset.game, cv = card.querySelector("canvas");
+      const entry = { view: new GAMES[name](cv, { attract: true }), on: true };
+      this.attract.push(entry);
+      card.addEventListener("click", () => this.start(name));
+      if ("IntersectionObserver" in window) new IntersectionObserver((es) => { for (const x of es) entry.on = x.isIntersecting; }).observe(card);
+    });
+    document.getElementById("back").addEventListener("click", (e) => { e.stopPropagation(); this.press("menu"); });
+    document.getElementById("restart").addEventListener("click", (e) => { e.stopPropagation(); this.press("restart"); e.currentTarget.blur(); });
+    document.getElementById("mute").addEventListener("click", (e) => { e.stopPropagation(); this.toggleMute(); e.currentTarget.blur(); });
+    this.bindInput(); this.paintBests(); this.syncMute();
+    const loop = (now) => {
+      const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : 1 / 60; this.last = now;
+      try { this.frame(dt); } catch (err) { console.error(err); }
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  },
+  frame(dt) {
+    if (this.view) {
+      if (this.ask && performance.now() > this.ask.until) this.setAsk(null);
+      if (this.paused) { this.view.fit(); this.syncLay(); this.view.draw(); this.drawPause(); return; }
+      this.view.keysHeld((...c) => c.some((k) => this.keys.has(k)));
+      this.view.frame(dt); this.syncLay(); return;
+    }
+    for (const a of this.attract) if (a.on) a.view.frame(dt);
+  },
+  drawPause() {
+    const v = this.view, u = v.u(); v.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    v.ctx.fillStyle = "rgba(14,13,12,.7)"; v.ctx.fillRect(0, 0, v.cw, v.ch);
+    v.text("paused", v.cw / 2, v.ch / 2, { size: 30 * u, weight: 600, align: "center" });
+    v.text("tap to carry on", v.cw / 2, v.ch / 2 + 28 * u, { size: v.fs(13), color: COL.dust, align: "center" });
+  },
+  // the buttons follow the layout the view chose (see View.layout); CSS places them from this attribute
+  syncLay() {
+    const m = this.view && this.view.lay ? this.view.lay.mode : "";
+    if (m !== this.layMode) { this.layMode = m; document.getElementById("stage").dataset.lay = m; }
+  },
+  // the notch and home-bar margins, read from the stage's own padding (CSS px)
+  readSafe() {
+    let cs = null; try { cs = getComputedStyle(document.getElementById("stage")); } catch (e) { /* keep zeros */ }
+    const f = (k) => (cs && parseFloat(cs[k])) || 0;
+    const s = { t: f("paddingTop"), r: f("paddingRight"), b: f("paddingBottom"), l: f("paddingLeft") };
+    if (this.view) { this.view.safe = s; this.view.safeTop = s.t; }
+  },
+  // Menu and Restart throw a run away, and on a phone they sit a thumb's slip from the play field. With a run under
+  // way the first tap only asks ("tap again"); a second within a few seconds does it. A mouse click acts at once.
+  press(what) {
+    const v = this.view; if (!v) return;
+    if (TOUCH.on && !v.sim.over && v.inProgress() && !(this.ask && this.ask.what === what)) { this.setAsk(what); return; }
+    this.setAsk(null);
+    if (what === "menu") { this.menu(); return; }
+    this.keys.clear(); this.paused = false; v.newRun();
+    Sfx.tone({ f: noteHz(10), type: "triangle", dur: 0.18, gain: 0.05 });
+  },
+  setAsk(what) {
+    this.ask = what ? { what, until: performance.now() + 2800 } : null;
+    document.getElementById("back").classList.toggle("armed", what === "menu");
+    document.getElementById("restart").classList.toggle("armed", what === "restart");
+    if (this.view) this.view.ask = what === "menu" ? ["tap again", "to leave"] : what === "restart" ? ["tap again", "to restart"] : null;
+  },
+  start(name) {
+    Sfx.init(); Sfx.quiet = false;
+    this.keys.clear(); this.paused = false;
+    document.getElementById("home").hidden = true;
+    document.getElementById("stage").hidden = false;
+    document.documentElement.classList.add("playing");
+    this.view = new GAMES[name](document.getElementById("cv"));
+    this.view.onScore = () => this.paintBests();
+    this.setAsk(null); this.readSafe();
+    this.view.fit(); this.syncLay(); // the buttons are in place before the first frame is drawn
+    this.name = name;
+    Sfx.tone({ f: noteHz(10), type: "triangle", dur: 0.18, gain: 0.05 }); Sfx.tone({ f: noteHz(14), type: "triangle", dur: 0.3, gain: 0.04, when: 0.07, wet: 0.4 });
+  },
+  menu() {
+    this.setAsk(null);
+    this.view = null; this.name = null; this.paused = false; this.keys.clear();
+    Sfx.stopHolds(); Sfx.quiet = true;
+    document.getElementById("stage").hidden = true;
+    document.getElementById("home").hidden = false;
+    document.documentElement.classList.remove("playing");
+    this.paintBests(); this.last = 0;
+  },
+  toggleMute() { Sfx.init(); Sfx.setMuted(!Sfx.muted); this.syncMute(); },
+  syncMute() { const b = document.getElementById("mute"); b.classList.toggle("off", Sfx.muted); b.setAttribute("aria-label", Sfx.muted ? "Sound off" : "Sound on"); },
+  paintBests() {
+    const set = (k, t) => { const el = document.querySelector(`[data-best="${k}"]`); if (el) el.textContent = t; };
+    const kb = store.get("kerf.best", 0), kl = store.get("kerf.level", 0), sb = store.get("sed.best", 0);
+    set("kerf", kb ? `best ${fmtInt(kb)} · level ${kl}` : "");
+    set("sediment", sb ? `best ${fmtInt(sb)}` : "");
+  },
+  setPaused(p) { this.paused = p; this.keys.clear(); if (p) { Sfx.stopHolds(); if (this.view) this.view.pointer("cancel", 0, 0); } },
+  bindInput() {
+    const cv = document.getElementById("cv");
+    const pos = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    // One finger plays at a time: the first to land owns the cut or the aim until it lifts, and a second finger is
+    // ignored. The one exception is an owner that has only been resting on the glass (a gripping thumb): after a
+    // moment's stillness a new finger takes over, so a resting thumb can never leave the game deaf.
+    let swallow = false, trail = [], own = null, stir = 0;
+    const mine = (e) => (e.pointerType === "touch" ? e.pointerId === own : e.isPrimary);
+    // A finger rolls a few pixels as it lifts. If it had been resting, the lift counts from where it rested, so
+    // the cut or the drop is the one the guide was showing.
+    const settle = (p, e) => {
+      const T = e.timeStamp, n = trail.length, far = (a, x, y) => Math.hypot(a[1] - x, a[2] - y);
+      if (e.pointerType !== "touch" || !n) return p;
+      if (T - trail[0][0] < 200 && n < 40 && trail.every((a) => far(a, trail[0][1], trail[0][2]) <= 10)) return [trail[0][1], trail[0][2]]; // a tap: where it landed
+      for (let i = n - 1; i >= 0; i--) {
+        const a = trail[i]; if (far(a, p[0], p[1]) > 12) break; // further back than a lift rolls
+        let j = i + 1; while (j < n && far(trail[j], a[1], a[2]) <= 3) j++;
+        const left = j < n ? trail[j][0] : T; // when the finger left this spot
+        if (left - a[0] >= 120) return T - left <= 150 ? [trail[j - 1][1], trail[j - 1][2]] : p; // it rested here, then rolled away as it lifted
+      }
+      return p; // still travelling: take the lift as it is
+    };
+    // a touch the system takes away, or a resting finger another one replaces, drops its cut or its aim
+    const drop = () => { swallow = false; trail = []; if (this.view) this.view.pointer("cancel", 0, 0); };
+    cv.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "touch" && !TOUCH.on) { TOUCH.set(); this.readSafe(); }
+      if (!this.view) return;
+      if (e.pointerType === "touch") {
+        if (own !== null && own !== e.pointerId) { if (e.timeStamp - stir < 600) return; drop(); }
+        own = e.pointerId; stir = e.timeStamp;
+      } else if (!e.isPrimary) return;
+      Sfx.init(); e.preventDefault();
+      this.setAsk(null); swallow = false; trail = [[e.timeStamp, ...pos(e)]];
+      if (this.paused) { this.setPaused(false); swallow = true; return; }
+      try { cv.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      this.view.pointer("down", ...pos(e), e.pointerType);
+    });
+    cv.addEventListener("pointermove", (e) => {
+      if (!mine(e) || !this.view || this.paused) return;
+      const p = pos(e), l = trail[trail.length - 1]; if (!l || Math.hypot(p[0] - l[1], p[1] - l[2]) > 2) stir = e.timeStamp;
+      trail.push([e.timeStamp, p[0], p[1]]); if (trail.length > 40) trail.shift();
+      this.view.pointer("move", p[0], p[1], e.pointerType);
+    });
+    cv.addEventListener("pointerup", (e) => {
+      if (!mine(e)) return;
+      own = null; if (!this.view) return;
+      Sfx.init();
+      if (swallow) { swallow = false; return; }
+      if (!this.paused) this.view.pointer("up", ...settle(pos(e), e), e.pointerType);
+    });
+    cv.addEventListener("pointercancel", (e) => { if (mine(e)) { own = null; drop(); } });
+    cv.addEventListener("lostpointercapture", (e) => { if (e.pointerType === "touch" && e.pointerId === own) { own = null; drop(); } });
+    // nothing a finger does on the stage may scroll, zoom, select or call up a menu; sound may start at any touch
+    const stage = document.getElementById("stage");
+    stage.addEventListener("touchmove", (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+    stage.addEventListener("contextmenu", (e) => e.preventDefault());
+    stage.addEventListener("selectstart", (e) => e.preventDefault());
+    for (const t of ["gesturestart", "gesturechange", "gestureend"]) document.addEventListener(t, (e) => { if (this.view) e.preventDefault(); });
+    for (const t of ["pointerdown", "pointerup", "touchend", "click", "keydown"]) window.addEventListener(t, () => Sfx.unlock(), { capture: true, passive: true });
+    window.addEventListener("resize", () => this.readSafe());
+    cv.addEventListener("contextmenu", (e) => e.preventDefault());
+    const gameKeys = new Set(["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter"]);
+    window.addEventListener("keydown", (e) => {
+      if (!this.view || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (gameKeys.has(e.code)) e.preventDefault();
+      if (e.code === "Escape") { this.menu(); return; }
+      if (e.repeat) { this.keys.add(e.code); return; }
+      if (e.code === "KeyM") { this.toggleMute(); return; }
+      if (e.code === "KeyP") { this.setPaused(!this.paused); return; }
+      if (this.paused) { this.setPaused(false); return; }
+      if (e.code === "KeyR") { this.view.newRun(); return; }
+      this.keys.add(e.code); Sfx.init();
+      this.view.key(e.code);
+    });
+    window.addEventListener("keyup", (e) => this.keys.delete(e.code));
+    const away = () => { this.keys.clear(); if (this.view && !this.view.sim.over && !this.paused) this.setPaused(true); };
+    window.addEventListener("blur", away);
+    document.addEventListener("visibilitychange", () => { if (document.hidden) away(); });
+  },
+};
+const bootApp = () => App.boot();
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bootApp); else bootApp();
+
+</script>
+<script>(function(){var go=function(){try{App.start("kerf")}catch(e){console.error(e)}};if(document.readyState==="loading")addEventListener("DOMContentLoaded",go);else go()})()</script></body>
+</html>

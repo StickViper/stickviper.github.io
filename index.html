@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head><meta name="robots" content="noindex">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Noa's Workbench</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT,WONK@9..144,400..900,0..100,0..1&family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Archivo:wght@400..800&family=Big+Shoulders+Stencil+Display:wght@800&family=Caveat:wght@600&family=Courier+Prime:wght@400;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="mode-wall">
+
+<header class="mast">
+  <div class="wrap mast-in">
+    <h1 class="title">Noa's Workbench</h1>
+    <div class="mrow">
+      <p class="sub" id="sub"></p>
+      <button type="button" class="back" id="back" data-go="wall" hidden>← Back to the wall</button>
+    </div>
+    <section class="shows" id="shows" aria-label="Two slideshows: Noa's worlds, and how Noa works" hidden></section>
+  </div>
+</header>
+
+<div class="console">
+  <div class="wrap console-in">
+    <form class="qrow" id="qform" role="search">
+      <label for="q" class="vh">Search projects</label>
+      <svg class="qicon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.4 15.4 5.1 5.1"/></svg>
+      <input id="q" type="search" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="Search projects">
+    </form>
+    <nav class="kinds" id="kinds" aria-label="Groups"></nav>
+  </div>
+</div>
+
+<main class="wrap ws">
+  <aside class="rail" id="rail" aria-label="Filters"></aside>
+  <section class="res" aria-labelledby="res-h">
+    <div class="resbar">
+      <h2 class="res-h" id="res-h"><span id="count">0</span> projects</h2>
+      <div class="tools">
+        <button type="button" class="btn only-m" id="railbtn" aria-expanded="false" aria-controls="rail">Filters</button>
+        <label class="vh" for="sort">Sort</label>
+        <select id="sort"></select>
+        <button type="button" class="btn" id="export">Export CSV</button>
+      </div>
+    </div>
+    <div class="active" id="active"></div>
+    <p class="empty" id="empty" hidden></p>
+    <div id="rows"></div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in" id="foot"></div>
+</footer>
+
+<dialog class="drawer" id="drawer" aria-labelledby="d-name"></dialog>
+<div class="cine" id="cine" role="dialog" aria-modal="true" aria-labelledby="cine-name" hidden>
+  <div class="cine-box" id="cine-box">
+    <div class="cine-bar"><b id="cine-name"></b><button type="button" class="d-x cine-x" id="cine-x">Close</button></div>
+    <div class="cine-stage" id="cine-stage"></div>
+  </div>
+</div>
+<div class="tip" id="tip" role="status" hidden></div>
+
+<script src="data.js"></script>
+<script src="drawn.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

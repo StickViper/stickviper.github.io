@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en">
+<head><meta name="robots" content="noindex">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Decision Board demo</title>
+<!-- A demo of the Decision Board for the Workbench's Play button (play board A2, "Made-up project"): six made-up
+     cards about an invented game, Lanternfish. It looks and taps like the real board, but it carries its own cards,
+     keeps every answer in memory only, saves nothing and loads no other file. Pictures are drawn here as SVG. -->
+<style>
+:root {
+  --paper: #f6efe3; --surface: #fffaf2; --ink: #2a2233; --muted: #6b6275; --line: #e2d8c8;
+  --blue: #256ce0; --blue-ink: #ffffff; --blue-soft: #e4edff; --tip: #b85600; --tip-soft: #ffead6;
+  --done: #1f7459; --done-soft: #dcf2e8; --focus: #256ce0; color-scheme: light;
+  --display: "Bricolage Grotesque", "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif;
+  --body: "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0b1014; --surface: #151c21; --ink: #f0f5fa; --muted: #a3b2bd; --line: #2b3740;
+    --blue: #a98cff; --blue-ink: #140c2a; --blue-soft: #2e2b48; --tip: #ffcf8a; --tip-soft: #3a3020;
+    --done: #9ef0c6; --done-soft: #18382c; --focus: #c9b8ff; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0b1014; --surface: #151c21; --ink: #f0f5fa; --muted: #a3b2bd; --line: #2b3740;
+  --blue: #a98cff; --blue-ink: #140c2a; --blue-soft: #2e2b48; --tip: #ffcf8a; --tip-soft: #3a3020;
+  --done: #9ef0c6; --done-soft: #18382c; --focus: #c9b8ff; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 17px; line-height: 1.5; padding: 0 16px 64px; }
+.wrap { width: 100%; max-width: 880px; margin: 0 auto; display: flex; flex-direction: column; gap: 28px; }
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; margin: 0; line-height: 1.15; }
+h1 { font-size: clamp(27px, 5vw, 36px); font-weight: 800; letter-spacing: -0.01em; }
+h2 { font-size: 21px; font-weight: 800; }
+h3 { font-size: 20px; font-weight: 700; }
+p { margin: 0; max-width: 65ch; }
+button { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+.bar { position: sticky; top: 0; z-index: 5; background: var(--paper); border-bottom: 1px solid var(--line); margin: 0 -16px; padding: 10px 16px; }
+.bar-in { max-width: 880px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.bname { flex: 1 1 220px; min-width: 0; font-weight: 700; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.count { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.count b { color: var(--done); }
+.saveline { font-size: 14px; color: var(--muted); }
+.btn { font-weight: 700; font-size: 15px; cursor: pointer; border: 1.5px solid var(--ink); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 8px 16px; min-height: 44px; }
+.btn.primary { background: var(--blue); border-color: var(--blue); color: var(--blue-ink); }
+
+header.top { display: flex; flex-direction: column; gap: 10px; padding-top: 22px; }
+.eyebrow { font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--tip); }
+.lede { font-size: 18px; }
+.how { color: var(--muted); }
+
+.group { display: flex; flex-direction: column; gap: 14px; }
+.group + .group { border-top: 1px solid var(--line); padding-top: 20px; }
+.gh p { color: var(--muted); }
+.call { background: var(--surface); border: 1px solid var(--line); border-left: 6px solid var(--line); border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+.call.answered { border-left-color: var(--blue); }
+.call-head { display: flex; gap: 8px 10px; align-items: baseline; flex-wrap: wrap; }
+.call-head h3 { flex: 1 1 240px; }
+.cid { font-family: ui-monospace, Consolas, monospace; font-weight: 700; font-size: 13px; background: var(--ink); color: var(--paper); border-radius: 4px; padding: 1px 6px; }
+.state { font-size: 14px; font-weight: 700; color: var(--muted); }
+.call.answered .state { color: var(--blue); }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; }
+.facts dt { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); padding-top: 3px; }
+.facts dd { margin: 0; max-width: 65ch; }
+@media (max-width: 520px) { .facts { grid-template-columns: 1fr; } .facts dd { margin-bottom: 6px; } }
+
+.opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.opts.n2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 760px) { .opts, .opts.n2 { grid-template-columns: minmax(0, 1fr); } }
+.opt { text-align: left; cursor: pointer; background: var(--paper); border: 2px solid var(--line); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; min-height: 44px; }
+.opt .ol { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); display: flex; gap: 6px; }
+.opt .ol.isdef { color: var(--blue); }
+.opt b { font-size: 17px; }
+.opt span.t { font-size: 15px; }
+.opt[aria-pressed="true"] { border-color: var(--blue); background: var(--blue-soft); }
+.opt[aria-pressed="true"] .ol { color: var(--ink); }
+.opt[aria-pressed="true"] .ol::after { content: "✓ chosen"; margin-left: auto; color: var(--blue); }
+.opt svg.pic { display: block; width: 100%; height: auto; border-radius: 6px; }
+.claudepick { font-size: 15px; color: var(--muted); }
+.claudepick b { color: var(--ink); }
+
+.slider { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border: 1.5px dashed var(--line); border-radius: 10px; }
+.slider label { font-weight: 700; }
+.slider input { width: 100%; min-height: 44px; accent-color: var(--blue); }
+.slider .scale { display: flex; justify-content: space-between; font-size: 14px; color: var(--muted); }
+.slid { color: var(--blue); font-weight: 700; text-decoration: underline dotted; text-underline-offset: 3px; }
+
+.row2 { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.other { font-size: 15px; background: none; border: 1.5px dashed var(--muted); color: var(--ink); border-radius: 999px; padding: 6px 14px; min-height: 40px; cursor: pointer; }
+.other[aria-pressed="true"] { border-style: solid; border-color: var(--tip); background: var(--tip-soft); font-weight: 700; }
+textarea { font: inherit; font-size: 16px; width: 100%; min-height: 48px; resize: vertical; background: var(--paper); color: var(--ink); border: 1.5px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+
+.endrow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.endrow .hint { font-size: 15px; color: var(--muted); }
+.readback { background: var(--surface); border: 1.5px solid var(--done); border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+.readback h2 { font-size: 20px; }
+.readback ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.readback .none { color: var(--muted); }
+</style>
+<script>if(parent!==window)addEventListener("keydown",function(e){if(e.key==="Escape"){e.stopImmediatePropagation();e.preventDefault();parent.postMessage({workbench:"close"},"*")}},true)</script></head>
+<body>
+<div class="bar"><div class="bar-in">
+  <span class="bname">Lanternfish: first calls (made up)</span>
+  <span class="count" id="count"><b>0</b> of 6 answered</span>
+  <span class="saveline">A demo: nothing you tap here is saved.</span>
+</div></div>
+<main class="wrap">
+  <header class="top">
+    <span class="eyebrow">Demo board · a made-up game</span>
+    <h1>Lanternfish: first calls</h1>
+    <p class="lede">Lanternfish is a game that doesn't exist: a small fish with a light on its head, guiding lost divers home through the deep sea.
+      These are the calls Claude would ask about it, one card each, with the option Claude would pick marked.</p>
+    <p class="how">Tap an option to choose it (tap again to undo), say "Neither", ask for more, or write a note. On the real board, Claude reads the answers back and gets to work. Here nothing leaves this page.</p>
+  </header>
+  <div id="groups"></div>
+  <div class="endrow">
+    <button type="button" class="btn primary" id="done">Done for now</button>
+    <button type="button" class="btn" id="reset">Start over</button>
+    <span class="hint">Done shows what Claude would read back.</span>
+  </div>
+  <section class="readback" id="readback" hidden aria-live="polite"></section>
+</main>
+<script>
+(() => {
+  "use strict";
+  const $ = (s, r = document) => r.querySelector(s);
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+  /* ── drawings: the pictures on the options, drawn as SVG ── */
+  // the lanternfish: body, tail, eye, the stalk on its head and the light at the stalk's tip
+  const fish = (x, y, s, o) => `<g transform="translate(${x} ${y}) scale(${s})">
+    ${o.glow ? `<circle cx="44" cy="-36" r="30" fill="url(#${o.glow})"/>` : ""}
+    <path d="M-30 0 L-54 -18 L-50 0 L-54 18 Z" fill="${o.tail || o.body}" stroke="${o.line || "none"}" stroke-width="${o.lw || 0}" stroke-linejoin="round"/>
+    <ellipse cx="0" cy="0" rx="36" ry="21" fill="${o.body}" stroke="${o.line || "none"}" stroke-width="${o.lw || 0}"/>
+    <path d="M12 -19 Q24 -46 44 -36" fill="none" stroke="${o.stalk || o.body}" stroke-width="${o.sw || 3}" stroke-linecap="round"/>
+    <circle cx="44" cy="-36" r="6" fill="${o.lamp}" stroke="${o.lampLine || "none"}" stroke-width="2"/>
+    <circle cx="20" cy="-5" r="4.5" fill="${o.eye}"/><circle cx="21.5" cy="-6" r="1.6" fill="${o.pupil || "#000"}"/>
+    <path d="M30 6 Q24 11 17 9" fill="none" stroke="${o.mouth || o.eye}" stroke-width="2" stroke-linecap="round"/></g>`;
+  const glowDef = (id, c) => `<radialGradient id="${id}"><stop offset="0" stop-color="${c}" stop-opacity=".85"/><stop offset=".35" stop-color="${c}" stop-opacity=".35"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>`;
+  const svg = (inner, label, vb = "0 0 240 135") => `<svg class="pic" viewBox="${vb}" role="img" aria-label="${esc(label)}">${inner}</svg>`;
+  let uid = 0;
+  const id = (p) => `${p}${++uid}`;
+  const dots = (n, seed, w, h, r, c, op) => {
+    let out = "", s = seed;
+    const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
+    for (let i = 0; i < n; i++) out += `<circle cx="${(rnd() * w).toFixed(1)}" cy="${(rnd() * h).toFixed(1)}" r="${(r * (0.4 + rnd())).toFixed(1)}" fill="${c}" opacity="${(op * (0.4 + rnd() * 0.6)).toFixed(2)}"/>`;
+    return out;
+  };
+  const LOOK = {
+    ink() {
+      const g = id("g"), b = id("b"), d = id("d");
+      return svg(`<defs><linearGradient id="${b}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b2a4a"/><stop offset="1" stop-color="#030a17"/></linearGradient>${glowDef(g, "#ffd166")}${glowDef(d, "#7fd6ff")}</defs>
+        <rect width="240" height="135" fill="url(#${b})"/>${dots(40, 7, 240, 135, 1.6, "#9fd8ff", .8)}
+        <circle cx="196" cy="98" r="22" fill="url(#${d})"/><circle cx="196" cy="98" r="3" fill="#bfe9ff"/>
+        ${fish(108, 82, 0.9, { body: "#123150", tail: "#0f2944", eye: "#cfe7ff", pupil: "#04101e", lamp: "#ffe08a", glow: g, mouth: "#5f87ad" })}`, "A dark blue deep sea with tiny glowing specks; a dark fish whose head-light glows warm gold");
+    },
+    paper() {
+      const g = id("g");
+      const hill = (y, c, k) => `<path d="M0 ${y + 6} Q40 ${y - 10 + k} 80 ${y} T160 ${y - 4} T240 ${y + 2} V135 H0Z" fill="${c}"/>`;
+      return svg(`<defs>${glowDef(g, "#fff3b0")}</defs><rect width="240" height="135" fill="#e7f1f0"/>
+        ${hill(46, "#c4dfe0", 0)}${hill(52, "#00000014", 0)}${hill(70, "#93c3c9", 6)}${hill(76, "#00000014", 6)}${hill(96, "#5d9fae", -4)}${hill(102, "#00000018", -4)}${hill(118, "#2f6f86", 4)}
+        <path d="M206 135 V92 M214 135 V100 M198 135 V104" stroke="#2c6b5a" stroke-width="5" stroke-linecap="round"/>
+        ${fish(104, 66, 0.82, { body: "#e8875a", tail: "#d66f42", eye: "#fffaf0", pupil: "#3a2a20", lamp: "#fff3b0", glow: g, mouth: "#a34f2c", line: "#00000022", lw: 2 })}`, "Layered paper hills in soft blues and teals; an orange paper-cut fish with a pale yellow light");
+    },
+    neon() {
+      const g = id("g");
+      const coral = (x, c) => `<path d="M${x} 135 V108 M${x} 118 Q${x - 12} 112 ${x - 14} 100 M${x} 112 Q${x + 12} 106 ${x + 12} 94" fill="none" stroke="${c}" stroke-width="3" stroke-linecap="round"/>`;
+      return svg(`<defs>${glowDef(g, "#fff23f")}</defs><rect width="240" height="135" fill="#07040f"/>
+        ${coral(30, "#ff3fa4")}${coral(62, "#3ff2ff")}${coral(184, "#b6ff3f")}${coral(214, "#ff3fa4")}
+        <path d="M0 20 Q60 6 120 20 T240 16" fill="none" stroke="#5b3fff" stroke-width="2" opacity=".7"/>
+        ${fish(112, 70, 0.86, { body: "#07040f", eye: "#3ff2ff", pupil: "#07040f", lamp: "#fff23f", glow: g, line: "#3ff2ff", lw: 3, stalk: "#3ff2ff", mouth: "#3ff2ff" })}
+        <circle cx="149.8" cy="39" r="10" fill="none" stroke="#fff23f" stroke-width="1.5" opacity=".7"/>`, "A black sea with corals drawn in pink, cyan and lime neon lines; the fish outlined in cyan with a yellow light");
+    },
+  };
+  const swatch = (cols, lamp, label) => {
+    const g = id("g");
+    return svg(`<defs>${glowDef(g, lamp)}</defs><rect width="240" height="135" fill="${cols[0]}"/>
+      ${cols.slice(1).map((c, i) => `<rect x="${12 + i * 46}" y="96" width="38" height="28" rx="5" fill="${c}"/>`).join("")}
+      <circle cx="120" cy="46" r="40" fill="url(#${g})"/><circle cx="120" cy="46" r="9" fill="${lamp}"/>`, label);
+  };
+  const titleCard = (name, style, label) => svg(`<defs><linearGradient id="t${++uid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#123a5c"/><stop offset="1" stop-color="#050d1a"/></linearGradient></defs>
+    <rect width="240" height="135" fill="url(#t${uid})"/>${dots(18, uid * 3, 240, 135, 1.4, "#bfe9ff", .7)}
+    <text x="120" y="78" text-anchor="middle" ${style}>${esc(name)}</text>`, label);
+  const RULE = {
+    shell: () => svg(`<rect width="240" height="110" fill="#0d2238"/>
+      <path d="M150 74 q-22 0 -22 -20 q0 -14 14 -14 q10 0 10 10 q0 7 -7 7" fill="none" stroke="#f5d6b8" stroke-width="4" stroke-linecap="round"/>
+      <path d="M118 80 h52" stroke="#f5d6b8" stroke-width="4" stroke-linecap="round"/>
+      <path d="M56 56 Q78 38 104 52" fill="none" stroke="#ffd166" stroke-width="3" stroke-dasharray="5 5"/><path d="M95 45 L105 53 L93 58" fill="none" stroke="#ffd166" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      ${fish(36, 70, 0.35, { body: "#3a6c96", eye: "#e8f4ff", lamp: "#ffd166" })}`, "A shell on the sea floor, and an arrow taking the fish back to it", "0 0 240 110"),
+    drift: () => svg(`<rect width="240" height="110" fill="#0d2238"/><rect width="240" height="18" fill="#2f6f9a"/>
+      ${[[150, 72, 4], [160, 56, 3], [146, 44, 2.5], [158, 30, 2]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="#bfe9ff" stroke-width="1.5"/>`).join("")}
+      <path d="M118 96 V36" stroke="#ffd166" stroke-width="3" stroke-dasharray="5 5"/><path d="M110 44 L118 34 L126 44" fill="none" stroke="#ffd166" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      ${fish(84, 74, 0.38, { body: "#3a6c96", eye: "#e8f4ff", lamp: "#5d6f80" })}<path d="M190 80 l8 -12 l8 12 l-8 10z" fill="#7fe0c4"/>`, "The fish's light is out and it floats up slowly; the gem it found stays with it", "0 0 240 110"),
+    restart: () => svg(`<rect width="240" height="110" fill="#0d2238"/>
+      <path d="M150 55 a30 30 0 1 1 -9 -21" fill="none" stroke="#ffd166" stroke-width="4" stroke-linecap="round"/><path d="M134 24 L143 35 L130 40" fill="none" stroke="#ffd166" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      <text x="120" y="63" text-anchor="middle" fill="#f0f5fa" font-family="Trebuchet MS, sans-serif" font-weight="700" font-size="20">1</text>`, "A round arrow back to dive 1", "0 0 240 110"),
+  };
+
+  /* ── the six made-up cards ── */
+  const CARDS = [
+    { group: "The look", gline: "How the deep sea should feel on screen.", id: "L1", title: "Which look for the deep?",
+      facts: [["Where", "The title screen and the first dive, the first things a player sees."], ["Why it matters", "The look decides how dark the sea can get before the fish's light is the only thing you see."]],
+      def: "a", sure: "Claude leans this way",
+      options: [["a", "Ink and glow", "Near-black water, specks of light, a warm lamp.", LOOK.ink], ["b", "Paper cutout", "Soft paper layers, like a pop-up book of the sea.", LOOK.paper], ["c", "Neon reef", "Black water and corals in bright neon lines.", LOOK.neon]] },
+    { group: "The look", id: "L2", title: "What colour is the fish's light?",
+      facts: [["What it does", "The light is the only way to see in the deep, so its colour tints everything near the fish."]],
+      def: "a", sure: "A toss-up",
+      options: [["a", "Warm amber", "Like a candle: cosy, easy to see on blue.", () => swatch(["#071526", "#ffd166", "#f4a259", "#5b8e7d", "#bc4b51"], "#ffd166", "Deep blue with a warm amber light; swatches of amber, orange, sea green and red")],
+        ["b", "Cold teal", "Eerie and calm; fits a quiet game.", () => swatch(["#061018", "#7fe0c4", "#3fb8af", "#d1f5ef", "#2d6f7a"], "#7fe0c4", "Almost black water with a teal light; swatches of teals and pale mint")],
+        ["c", "Pink and gold", "Playful, like a festival lantern.", () => swatch(["#120a1c", "#ff8fc7", "#ffd23f", "#9b5de5", "#f15bb5"], "#ff8fc7", "Dark violet water with a pink light; swatches of pink, gold and purple")]] },
+    { group: "The name", gline: "What the game is called, and how it talks.", id: "N1", title: "What's the game called?",
+      facts: [["Where it shows", "On the title screen, the store page and the save files."], ["Length", "Each fits under an app icon on a phone without being cut short."]],
+      def: "a", sure: "Claude leans this way",
+      options: [["a", "Lanternfish", "Says what you are, in one word.", () => titleCard("LANTERNFISH", 'fill="#ffe08a" font-family="Georgia, serif" font-size="26" letter-spacing="3"', "The name Lanternfish in gold capitals on a deep-sea title screen")],
+        ["b", "Down Light", "A double meaning: going down, carrying light.", () => titleCard("Down Light", 'fill="#bfe9ff" font-family="Trebuchet MS, sans-serif" font-weight="700" font-size="30"', "The name Down Light in bold pale blue letters on a deep-sea title screen")],
+        ["c", "The Glow Below", "Rhymes, and sounds like a bedtime story.", () => titleCard("The Glow Below", 'fill="#ffd166" font-family="Georgia, serif" font-style="italic" font-size="27"', "The name The Glow Below in gold italics on a deep-sea title screen")]] },
+    { group: "The name", id: "N2", title: "How does the fish talk?",
+      facts: [["Who it talks to", "The lost divers it finds, and you."]],
+      def: "a", sure: "A strong pick",
+      options: [["a", "Chimes, no words", "Each feeling has its own little sound."], ["b", "Short lines in bubbles", "A few words at a time, like a comic."], ["c", "A narrator", "A calm voice tells the story as you swim."]] },
+    { group: "The rules", gline: "What happens in a dive.", id: "R1", title: "What happens when the light runs out?",
+      facts: [["When", "The light fades as you swim and refills at glowing plants."], ["Why it matters", "This is the main danger in the game, so it sets how tense a dive feels."]],
+      def: "b", sure: "A strong pick",
+      options: [["a", "Back to the last shell", "Shells are save spots; you swim from the last one.", RULE.shell], ["b", "Drift up, keep your finds", "The fish floats up to the boat, slowly, with what it found.", RULE.drift], ["c", "Start the dive over", "Back to the top with nothing; hardest.", RULE.restart]] },
+    { group: "The rules", id: "R2", title: "How long is one dive?",
+      facts: [["What it sets", "How far the light lasts, and how many divers a dive can hold."]],
+      def: "a", sure: "Claude leans this way",
+      slider: { label: "Minutes per dive", min: 3, max: 15, value: 6, unit: "minutes" },
+      options: [["a", "About {n} minutes", "Short enough for a bus ride."], ["b", "As long as you like", "No timer; the light is the only limit."]] },
+  ];
+
+  /* ── answers, in memory only ── */
+  const A = {};
+  const fresh = () => { for (const c of CARDS) A[c.id] = { pick: null, neither: false, more: false, note: "", n: c.slider ? c.slider.value : null }; };
+  fresh();
+  const answered = (a) => !!(a.pick || a.neither || a.more || a.note.trim());
+  const optText = (c, t) => (c.slider ? t.replace("{n}", A[c.id].n) : t);
+  const optTextHTML = (c, t) => (c.slider ? esc(t).replace("{n}", `<span class="slid">${A[c.id].n}</span>`) : esc(t));
+  const stateOf = (c) => {
+    const a = A[c.id];
+    if (a.pick) return `You chose ${a.pick}`;
+    if (a.neither) return "Neither";
+    if (a.more) return "You asked for more";
+    if (a.note.trim()) return "Note written";
+    return "Your call";
+  };
+
+  function cardHTML(c) {
+    const a = A[c.id];
+    const pics = c.options.some((o) => o[3]);
+    return `<article class="call${answered(a) ? " answered" : ""}" id="card-${c.id}" aria-labelledby="h-${c.id}">
+      <div class="call-head"><span class="cid">${c.id}</span><h3 id="h-${c.id}">${esc(c.title)}</h3><span class="state" id="st-${c.id}">${esc(stateOf(c))}</span></div>
+      <dl class="facts">${c.facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
+      ${c.slider ? `<div class="slider"><label for="sl-${c.id}">${esc(c.slider.label)}: <span id="slv-${c.id}">${a.n}</span></label>
+        <input type="range" id="sl-${c.id}" data-card="${c.id}" min="${c.slider.min}" max="${c.slider.max}" value="${a.n}">
+        <div class="scale"><span>${c.slider.min} ${c.slider.unit}</span><span>${c.slider.max} ${c.slider.unit}</span></div></div>` : ""}
+      <div class="opts${c.options.length === 2 ? " n2" : ""}">${c.options.map(([k, label, text, draw]) => `<button type="button" class="opt" data-card="${c.id}" data-opt="${k}" aria-pressed="${a.pick === k}">
+        <span class="ol${k === c.def ? " isdef" : ""}">${k}${k === c.def ? " · Claude's pick" : ""}</span>
+        ${pics && draw ? draw() : ""}<b data-label="${esc(label)}">${optTextHTML(c, label)}</b><span class="t">${esc(text)}</span></button>`).join("")}</div>
+      <p class="claudepick">${esc(c.sure)}: <b>${esc(optText(c, c.options.find((o) => o[0] === c.def)[1]))}</b>.</p>
+      <div class="row2"><button type="button" class="other" data-card="${c.id}" data-act="neither" aria-pressed="${a.neither}">Neither</button>
+        <button type="button" class="other" data-card="${c.id}" data-act="more" aria-pressed="${a.more}">Explain more</button></div>
+      <textarea class="note" data-card="${c.id}" rows="2" aria-label="Note for ${esc(c.id)}" placeholder="A note for Claude (optional)">${esc(a.note)}</textarea></article>`;
+  }
+  function render() {
+    uid = 0;
+    const groups = [];
+    for (const c of CARDS) { const g = groups.find((x) => x.name === c.group); if (g) g.cards.push(c); else groups.push({ name: c.group, line: c.gline, cards: [c] }); }
+    $("#groups").innerHTML = groups.map((g) => `<section class="group"><div class="gh"><h2>${esc(g.name)}</h2>${g.line ? `<p>${esc(g.line)}</p>` : ""}</div>${g.cards.map(cardHTML).join("")}</section>`).join("");
+    count();
+  }
+  function count() { $("#count").innerHTML = `<b>${CARDS.filter((c) => answered(A[c.id])).length}</b> of ${CARDS.length} answered`; }
+  // a tap changes one card: its buttons, its state line and the count, so focus and scroll stay put
+  function refresh(c) {
+    const card = $(`#card-${c.id}`), a = A[c.id];
+    card.classList.toggle("answered", answered(a));
+    card.querySelectorAll(".opt").forEach((b) => b.setAttribute("aria-pressed", String(a.pick === b.dataset.opt)));
+    card.querySelectorAll(".other").forEach((b) => b.setAttribute("aria-pressed", String(a[b.dataset.act])));
+    $(`#st-${c.id}`).textContent = stateOf(c);
+    count();
+  }
+  const byId = Object.fromEntries(CARDS.map((c) => [c.id, c]));
+  document.addEventListener("click", (e) => {
+    const o = e.target.closest(".opt");
+    if (o) { const c = byId[o.dataset.card], a = A[c.id]; a.pick = a.pick === o.dataset.opt ? null : o.dataset.opt; if (a.pick) a.neither = false; refresh(c); return; }
+    const t = e.target.closest(".other");
+    if (t) { const c = byId[t.dataset.card], a = A[c.id]; a[t.dataset.act] = !a[t.dataset.act]; if (t.dataset.act === "neither" && a.neither) a.pick = null; refresh(c); }
+  });
+  document.addEventListener("input", (e) => {
+    const el = e.target, c = byId[el.dataset.card]; if (!c) return;
+    if (el.matches("textarea")) { A[c.id].note = el.value; refresh(c); return; }
+    if (el.type === "range") {
+      A[c.id].n = +el.value;
+      $(`#slv-${c.id}`).textContent = el.value;
+      $(`#card-${c.id}`).querySelectorAll(".opt b[data-label]").forEach((b) => { b.innerHTML = optTextHTML(c, b.dataset.label); });
+      $(`#card-${c.id} .claudepick b`).textContent = optText(c, c.options.find((x) => x[0] === c.def)[1]);
+    }
+  });
+  $("#done").addEventListener("click", () => {
+    const lines = CARDS.map((c) => {
+      const a = A[c.id], bits = [];
+      if (a.pick) bits.push(`you chose ${a.pick}, "${optText(c, c.options.find((x) => x[0] === a.pick)[1])}"`);
+      if (a.neither) bits.push("neither option suits");
+      if (a.more) bits.push("you asked for more");
+      if (a.note.trim()) bits.push(`your note: "${a.note.trim()}"`);
+      const said = bits.join("; ");
+      return said ? `<li><b>${c.id}</b> ${esc(c.title)} <span>${esc(said[0].toUpperCase() + said.slice(1))}.</span></li>` : "";
+    }).filter(Boolean);
+    const box = $("#readback");
+    box.innerHTML = `<h2>What Claude would read back</h2>${lines.length ? `<ul>${lines.join("")}</ul><p>On the real board, Claude acts on these: changes the game, then marks each card done with what it did.</p>`
+      : `<p class="none">Nothing answered yet. Tap an option on any card, then Done again.</p>`}<p class="none">This demo keeps nothing: close it and the answers are gone.</p>`;
+    box.hidden = false;
+    box.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest" });
+  });
+  $("#reset").addEventListener("click", () => { fresh(); $("#readback").hidden = true; render(); scrollTo({ top: 0 }); });
+  render();
+})();
+</script>
+</body>
+</html>
