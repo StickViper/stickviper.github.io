@@ -481,6 +481,7 @@
       <p class="d-line">${esc(r.line || "")}</p>
       ${r.was ? `<p class="d-was">${esc(r.was)}</p>` : ""}
       ${r.bare ? `<p class="d-was">${esc(r.bare)}</p>` : ""}
+      ${r.credit ? `<p class="d-was">${esc(r.credit)}</p>` : ""}
       ${r.stage ? `<p class="d-stage s-${r.status}"><b>Where it stands</b>${esc(r.stage)}.</p>` : ""}
       ${facts ? `<dl class="d-facts">${facts}</dl>` : ""}
       ${r.links.length ? `<div class="d-links">${r.links.map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(linkLabel(l))} ↗</a>`).join("")}<span class="note">Opens if Noa has shared it with you.</span></div>` : ""}
